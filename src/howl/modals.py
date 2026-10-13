@@ -13,7 +13,7 @@ from textual.widgets.option_list import Option
 class InputModal(ModalScreen[str | None]):
     """Ask for one line of text (a speaker's name, an edited sentence). Dismisses with the text, or None.
 
-    Names already in the speaker library autocomplete (Tab or right arrow accepts), so the
+    Names already in the speaker library autocomplete (the right arrow accepts a suggestion), so the
     same person is spelled the same way every time and their voice samples stay together.
     """
     BINDINGS = [("escape", "cancel", "Cancel")]
