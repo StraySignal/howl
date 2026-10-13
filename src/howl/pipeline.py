@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import gc
 import os
+import sys
 from pathlib import Path
 from typing import Callable
 
@@ -15,36 +16,83 @@ DIARIZATION_MODEL = "pyannote/speaker-diarization-3.1"
 Progress = Callable[[str], None]
 
 
-def transcribe_words(wav: Path, model_name: str, language: str | None, progress: Progress):
-    """Run faster-whisper (CPU, int8). Returns (words, detected_language).
+def resolve_device(requested: str) -> str:
+    """"auto" -> "cuda" if this install's PyTorch can use a GPU, else "cpu". "cuda" is checked, not trusted."""
+    if requested == "cpu":
+        return "cpu"
+    try:
+        import torch
+        available = torch.cuda.is_available()
+    except ImportError:
+        available = False
+    if requested == "cuda" and not available:
+        raise SystemExit("device is set to cuda, but this install of PyTorch can't see a GPU. Run `howl doctor` for details, "
+                         "or use --device cpu.")
+    if available:
+        if sys.platform == "win32":  # CTranslate2 finds cuBLAS/cuDNN through the DLLs torch already loaded
+            lib = Path(torch.__file__).parent / "lib"
+            if lib.is_dir():
+                os.add_dll_directory(str(lib))
+    return "cuda" if available else "cpu"
 
-    Word-level timestamps let us split a segment where the speaker changes.
-    """
+
+def default_compute_type(device: str, requested: str = "auto") -> str:
+    """"auto" -> float16 on a GPU, int8 on the CPU. The CPU can't do fp16, so those fall back to int8."""
+    if requested == "auto":
+        return "float16" if device == "cuda" else "int8"
+    if device == "cpu" and requested in ("float16", "int8_float16"):
+        return "int8"
+    return requested
+
+
+def _free_gpu() -> None:
+    torch = sys.modules.get("torch")
+    if torch is not None and torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+
+def _whisper_once(wav: Path, model_name: str, language: str | None, progress: Progress, device: str, compute_type: str):
     import soundfile
     from faster_whisper import WhisperModel
 
-    progress(f"loading whisper model '{model_name}'")
-    model = WhisperModel(model_name, device="cpu", compute_type="int8",
-                         cpu_threads=os.cpu_count() or 4)
+    progress(f"loading whisper model '{model_name}' on {device} ({compute_type})")
+    model = WhisperModel(model_name, device=device, compute_type=compute_type, cpu_threads=os.cpu_count() or 4)
     # Pass the already-decoded 16 kHz mono samples; avoids faster-whisper's PyAV decode path,
     # which breaks against newer PyAV releases.
     audio, _ = soundfile.read(str(wav), dtype="float32")
-    segments, info = model.transcribe(
-        audio, language=language, word_timestamps=True,
-        vad_filter=True, beam_size=5,
-    )
+    segments, info = model.transcribe(audio, language=language, word_timestamps=True, vad_filter=True, beam_size=5)
     progress(f"transcribing (language={info.language}, duration={info.duration:.0f}s)")
     words = []
-    for seg in segments:  # generator: this is where the time is spent
+    for seg in segments:  # generator: this is where the time is spent (and where a GPU problem would show up)
         for w in seg.words or []:
             words.append({"start": w.start, "end": w.end, "word": w.word})
         progress(f"  transcribed to {seg.end:.0f}s / {info.duration:.0f}s")
     del model
-    gc.collect()  # free RAM before loading the diarization models
+    gc.collect()  # free memory before loading the diarization models
     return words, info.language
 
 
-def diarize(wav: Path, min_speakers: int | None, max_speakers: int | None, progress: Progress):
+def transcribe_words(wav: Path, model_name: str, language: str | None, progress: Progress,
+                     device: str = "cpu", compute_type: str = "int8"):
+    """Run faster-whisper. Returns (words, detected_language).
+
+    Word-level timestamps let us split a segment where the speaker changes. If the GPU path fails for any
+    reason (missing CUDA libraries, out of memory), it is reported and the whole transcription reruns on the CPU.
+    """
+    try:
+        return _whisper_once(wav, model_name, language, progress, device, compute_type)
+    except Exception as e:  # noqa: BLE001  (CUDA failures surface as RuntimeError, ValueError or OSError)
+        if device != "cuda":
+            raise
+        progress(f"GPU transcription failed ({type(e).__name__}: {str(e)[:150]}); retrying on the CPU")
+        gc.collect()
+        _free_gpu()
+        return _whisper_once(wav, model_name, language, progress, "cpu", "int8")
+    finally:
+        _free_gpu()
+
+
+def diarize(wav: Path, min_speakers: int | None, max_speakers: int | None, progress: Progress, device: str = "cpu"):
     """Run pyannote. Returns (turns, embeddings) where embeddings is {label: vector}.
 
     Needs a Hugging Face login with the pyannote model terms accepted (see README).
@@ -52,7 +100,8 @@ def diarize(wav: Path, min_speakers: int | None, max_speakers: int | None, progr
     import torch
     from pyannote.audio import Pipeline
 
-    torch.set_num_threads(os.cpu_count() or 4)
+    if device == "cpu":
+        torch.set_num_threads(os.cpu_count() or 4)
     progress(f"loading diarization pipeline {DIARIZATION_MODEL}")
     pipeline = Pipeline.from_pretrained(DIARIZATION_MODEL)
     if pipeline is None:
@@ -60,7 +109,9 @@ def diarize(wav: Path, min_speakers: int | None, max_speakers: int | None, progr
             "Could not load the pyannote pipeline. Log in with `hf auth login` (or "
             "`huggingface-cli login`) and accept the terms on the model pages; see README."
         )
-    progress("diarizing (this is the slow part on CPU)")
+    if device == "cuda":
+        pipeline.to(torch.device("cuda"))
+    progress("diarizing" + (" (on the GPU)" if device == "cuda" else " (this is the slow part on CPU)"))
     result = pipeline(str(wav), return_embeddings=True,
                       min_speakers=min_speakers, max_speakers=max_speakers)
     diarization, emb = result
@@ -72,6 +123,7 @@ def diarize(wav: Path, min_speakers: int | None, max_speakers: int | None, progr
             embeddings[label] = vec.tolist()
     del pipeline
     gc.collect()
+    _free_gpu()
     return turns, embeddings
 
 

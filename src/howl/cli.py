@@ -10,6 +10,8 @@
   howl export RESULT.json -p PROFILE -t TITLE   write the transcript into a note (see README: profiles)
   howl profile [list|show NAME|init]   manage export profiles
   howl tidy RESULT.json              join consecutive same-speaker sentences into blocks
+  howl doctor                        check this machine and install; recommends model / GPU use
+  howl config [show|set KEY VALUE]   default model / device / compute type
   howl merge RESULT.json SRC DST     fold speaker SRC into DST (same person split in two)
   howl relabel RESULT.json...        re-run library matching (after enrolling new people)
   howl speakers [list|remove NAME]   manage the speaker library
@@ -34,6 +36,15 @@ def cmd_transcribe(args) -> int:
     from . import pipeline
     from .audio import decoded_wav
 
+    from .config import ConfigError, effective
+
+    try:
+        cfg = effective()
+    except ConfigError as e:
+        raise SystemExit(str(e))
+    model = args.model or cfg["model"]
+    device = pipeline.resolve_device(args.device or cfg["device"])
+    compute_type = pipeline.default_compute_type(device, args.compute_type or cfg["compute_type"])
     lib = SpeakerLibrary()
     out_dir = Path(args.out_dir) if args.out_dir else None
     fmts = [f.strip() for f in args.formats.split(",") if f.strip()]
@@ -50,11 +61,11 @@ def cmd_transcribe(args) -> int:
         json_path = dest_dir / (src.stem + ".json")
         log(f"== {src}")
         with decoded_wav(src) as wav:
-            words, lang = pipeline.transcribe_words(wav, args.model, args.language, log)
-            turns, embeddings = pipeline.diarize(wav, args.min_speakers, args.max_speakers, log)
+            words, lang = pipeline.transcribe_words(wav, model, args.language, log, device, compute_type)
+            turns, embeddings = pipeline.diarize(wav, args.min_speakers, args.max_speakers, log, device)
         labels = sorted({t["speaker"] for t in turns})
         result = {
-            "source": src.name, "source_path": str(src.resolve()), "model": args.model, "language": lang,
+            "source": src.name, "source_path": str(src.resolve()), "model": model, "device": device, "compute_type": compute_type, "language": lang,
             "speakers": {l: {"name": None, "score": None, "manual": False} for l in labels},
             "embeddings": embeddings,
             "utterances": pipeline.merge(words, turns),
@@ -182,6 +193,30 @@ def cmd_tidy(args) -> int:
     return 0
 
 
+def cmd_doctor(args) -> int:
+    from .doctor import main as doctor_main
+
+    return doctor_main(offline=args.offline)
+
+
+def cmd_config(args) -> int:
+    from .config import ConfigError, config_path, effective, load_config, save_config
+
+    try:
+        if args.action == "set":
+            if not args.key or args.value is None:
+                raise SystemExit("usage: howl config set KEY VALUE")
+            save_config({args.key: args.value})
+            print(f"{args.key} = {args.value}  ({config_path()})")
+        else:
+            written = load_config()
+            for k, v in effective().items():
+                print(f"{k} = {v}" + ("" if k in written else "   (default)"))
+    except ConfigError as e:
+        raise SystemExit(str(e))
+    return 0
+
+
 def cmd_relabel(args) -> int:
     for p in args.results:
         log(f"{p}: {open_session(p).rematch(args.threshold)}")
@@ -209,7 +244,9 @@ def main(argv: list[str] | None = None) -> int:
 
     t = sub.add_parser("transcribe", help="transcribe + diarize audio/video files")
     t.add_argument("files", nargs="+")
-    t.add_argument("--model", default="small", help="whisper model: tiny, base, small, medium, distil-large-v3, large-v3 (default small)")
+    t.add_argument("--model", help="whisper model: tiny, base, small, medium, distil-large-v3, large-v3 (default: your setting, else small)")
+    t.add_argument("--device", choices=["auto", "cpu", "cuda"], help="where to run (default: your setting, else auto = GPU if usable)")
+    t.add_argument("--compute-type", choices=["auto", "int8", "int8_float16", "float16", "float32"], help="numeric precision (default: auto)")
     t.add_argument("--language", help="force language code, e.g. en (default: auto-detect)")
     t.add_argument("--min-speakers", type=int)
     t.add_argument("--max-speakers", type=int)
@@ -260,6 +297,16 @@ def main(argv: list[str] | None = None) -> int:
     td.add_argument("--max-words", type=int, default=80, help="most words in one block (default 80)")
     td.add_argument("--max-gap", type=float, default=2.0, help="longest pause inside a block, in seconds (default 2)")
     td.set_defaults(func=cmd_tidy)
+
+    dr = sub.add_parser("doctor", help="check this machine and install; recommend a model and GPU use")
+    dr.add_argument("--offline", action="store_true", help="skip the checks that need the network")
+    dr.set_defaults(func=cmd_doctor)
+
+    cf = sub.add_parser("config", help="show or set default model / device / compute type")
+    cf.add_argument("action", nargs="?", default="show", choices=["show", "set"])
+    cf.add_argument("key", nargs="?")
+    cf.add_argument("value", nargs="?")
+    cf.set_defaults(func=cmd_config)
 
     mg = sub.add_parser("merge", help="merge one speaker into another")
     mg.add_argument("result")

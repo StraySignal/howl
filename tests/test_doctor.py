@@ -1,0 +1,181 @@
+"""howl doctor checks, the settings file, and the GPU-to-CPU fallback in the pipeline."""
+import sys
+import types
+
+import pytest
+
+from howl import pipeline
+from howl.cli import main
+from howl.config import ConfigError, config_path, effective, load_config, save_config
+from howl.doctor import FAIL, INFO, OK, WARN, check_config, check_ffmpeg, check_huggingface, check_torch, install_hint, \
+    render, run_checks, whisper_repo
+from howl.hardware import Gpu, Hardware, Recommendation, recommend
+
+
+def rec(device="cpu", model="small"):
+    return Recommendation(device, "int8" if device == "cpu" else "float16", model, "cpu" if device == "cpu" else "cu124")
+
+
+def fake_torch(monkeypatch, version="2.5.1+cpu", cuda_ok=False, cuda_version=None, name="GPU"):
+    mod = types.SimpleNamespace(__version__=version, __file__="/x/torch/__init__.py", version=types.SimpleNamespace(cuda=cuda_version),
+                                cuda=types.SimpleNamespace(is_available=lambda: cuda_ok, get_device_name=lambda i: name,
+                                                           empty_cache=lambda: None))
+    monkeypatch.setitem(sys.modules, "torch", mod)
+    return mod
+
+
+# ---- doctor ---------------------------------------------------------------------------
+
+def test_install_hints_per_os():
+    assert install_hint("ffmpeg", "linux") == "sudo apt install ffmpeg"
+    assert install_hint("ffmpeg", "windows") == "winget install Gyan.FFmpeg" and install_hint("ffmpeg", "macos") == "brew install ffmpeg"
+    assert whisper_repo("small") == "Systran/faster-whisper-small" and whisper_repo("distil-large-v3").endswith("distil-whisper-large-v3")
+
+
+def test_ffmpeg_missing_is_a_failure_and_ffplay_only_a_warning(monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name: None)
+    a, b = check_ffmpeg("windows")
+    assert (a.status, a.fix) == (FAIL, "winget install Gyan.FFmpeg") and b.status == WARN
+    monkeypatch.setattr("shutil.which", lambda name: f"/usr/bin/{name}")
+    assert [c.status for c in check_ffmpeg("linux")] == [OK, OK]
+
+
+def test_torch_check_flags_a_cpu_build_on_a_gpu_machine(monkeypatch):
+    fake_torch(monkeypatch)
+    (c,) = check_torch(rec("cuda"))
+    assert c.status == WARN and "can't use the GPU" in c.detail and "GPU build" in c.fix
+    (c,) = check_torch(rec("cpu"))
+    assert c.status == OK and "CPU-only build" in c.detail
+    fake_torch(monkeypatch, "2.5.1+cu124", True, "12.4", "NVIDIA GeForce RTX 3080")
+    (c,) = check_torch(rec("cuda"))
+    assert c.status == OK and "RTX 3080" in c.detail and "CUDA 12.4" in c.detail
+
+
+def test_config_check_reports_broken_file_and_recommendation_difference():
+    config_path().parent.mkdir(parents=True, exist_ok=True)
+    config_path().write_text("model = [oops")
+    assert check_config(rec())[0].status == FAIL
+    config_path().write_text('model = "tiny"\n')
+    notes = check_config(rec(model="large-v3"))
+    assert any("recommended here: model=large-v3" in c.detail and c.fix == "howl config set model large-v3" for c in notes)
+
+
+class FakeApi:
+    def __init__(self, whoami=None, auth=None):
+        self._who, self._auth = whoami or {"name": "alex"}, auth or {}
+
+    def whoami(self):
+        if isinstance(self._who, Exception):
+            raise self._who
+        return self._who
+
+    def auth_check(self, repo):
+        if isinstance(self._auth.get(repo), Exception):
+            raise self._auth[repo]
+
+
+def test_huggingface_checks(monkeypatch):
+    from huggingface_hub.errors import GatedRepoError
+    monkeypatch.setattr("huggingface_hub.get_token", lambda: "hf_x")
+    gated = {"pyannote/segmentation-3.0": GatedRepoError("gated")}
+    out = check_huggingface(FakeApi(auth=gated), cached=lambda repo, name: True)
+    status = {c.name: c for c in out}
+    assert status["Hugging Face login"].status == OK
+    assert status["access to pyannote/speaker-diarization-3.1"].status == OK
+    seg = status["access to pyannote/segmentation-3.0"]
+    assert seg.status == FAIL and seg.fix == "open https://huggingface.co/pyannote/segmentation-3.0 and accept"
+    assert status["diarization models downloaded"].status == OK
+    assert check_huggingface(FakeApi(), cached=lambda r, n: False)[-1].status == INFO            # not downloaded yet: informational
+    offline = check_huggingface(FakeApi(whoami=OSError("no network")))
+    assert [c.status for c in offline] == [WARN]
+    monkeypatch.setattr("huggingface_hub.get_token", lambda: None)
+    (c,) = check_huggingface(FakeApi())
+    assert (c.status, c.fix) == (FAIL, "hf auth login")
+
+
+def test_render_and_exit_code(monkeypatch, capsys):
+    hw = Hardware("windows", "amd64", "Ryzen", 16, 32.0, [Gpu("NVIDIA GeForce RTX 3080", "nvidia", 10.0, "551.86", 8.6)])
+    fake_torch(monkeypatch)                                                    # CPU build on a GPU machine
+    monkeypatch.setattr("shutil.which", lambda name: None if name == "ffmpeg" else "/x/ffplay")
+    hw2, r, checks = run_checks(hw, offline=True)
+    text = render(hw2, r, checks)
+    assert "device=cuda, model=large-v3, compute_type=float16, torch build=cu124" in text
+    assert "[FAIL] ffmpeg" in text and "fix: winget install Gyan.FFmpeg" in text and "can't use the GPU" in text
+    assert "thing(s) to fix" in text
+    monkeypatch.setattr("howl.doctor.detect", lambda: hw)
+    assert main(["doctor", "--offline"]) == 1                                  # a FAIL means a non-zero exit code
+    assert "RTX 3080" in capsys.readouterr().out
+
+
+# ---- config ---------------------------------------------------------------------------
+
+def test_config_defaults_validation_and_comment_preserving_save(tmp_path):
+    p = tmp_path / "c.toml"
+    assert effective(p) == {"model": "small", "device": "auto", "compute_type": "auto"}
+    p.write_text('# my settings\nmodel = "medium"   # tried small, too noisy\n')
+    save_config({"device": "cuda"}, p)
+    assert "# my settings" in p.read_text() and "# tried small" in p.read_text()
+    assert effective(p) == {"model": "medium", "device": "cuda", "compute_type": "auto"}
+    for bad, msg in (({"device": "gpu"}, "device must be"), ({"compute_type": "fp8"}, "compute_type must be"),
+                     ({"colour": "red"}, "unknown setting"), ({"model": " "}, "can't be empty")):
+        with pytest.raises(ConfigError, match=msg):
+            save_config(bad, p)
+    p.write_text("model = [")
+    with pytest.raises(ConfigError, match="not valid TOML"):
+        load_config(p)
+
+
+def test_cli_config_show_and_set(capsys):
+    assert main(["config"]) == 0 and "device = auto   (default)" in capsys.readouterr().out
+    assert main(["config", "set", "model", "large-v3"]) == 0
+    assert main(["config", "show"]) == 0 and "model = large-v3\n" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="device must be"):
+        main(["config", "set", "device", "tpu"])
+    with pytest.raises(SystemExit, match="usage"):
+        main(["config", "set", "model"])
+
+
+# ---- pipeline device handling ---------------------------------------------------------
+
+def test_resolve_device(monkeypatch):
+    assert pipeline.resolve_device("cpu") == "cpu"
+    fake_torch(monkeypatch, cuda_ok=False)
+    assert pipeline.resolve_device("auto") == "cpu"
+    with pytest.raises(SystemExit, match="can't see a GPU"):
+        pipeline.resolve_device("cuda")
+    fake_torch(monkeypatch, cuda_ok=True)
+    assert pipeline.resolve_device("auto") == "cuda" and pipeline.resolve_device("cuda") == "cuda"
+
+
+def test_default_compute_type():
+    d = pipeline.default_compute_type
+    assert (d("cuda"), d("cpu")) == ("float16", "int8")
+    assert d("cpu", "float16") == "int8" and d("cpu", "int8_float16") == "int8"    # the CPU can't do fp16
+    assert d("cuda", "int8_float16") == "int8_float16" and d("cpu", "float32") == "float32"
+
+
+def test_gpu_failure_retries_on_the_cpu_and_says_so(monkeypatch, tmp_path):
+    fake_torch(monkeypatch)
+    calls, said = [], []
+
+    def once(wav, model, language, progress, device, compute):
+        calls.append((device, compute))
+        if device == "cuda":
+            raise RuntimeError("Library cublas64_12.dll is not found or cannot be loaded")
+        return ["word"], "en"
+
+    monkeypatch.setattr(pipeline, "_whisper_once", once)
+    out = pipeline.transcribe_words(tmp_path / "a.wav", "large-v3", None, said.append, "cuda", "float16")
+    assert out == (["word"], "en") and calls == [("cuda", "float16"), ("cpu", "int8")]
+    assert any("GPU transcription failed" in m and "cublas64_12" in m and "retrying on the CPU" in m for m in said)
+
+
+def test_cpu_failures_are_not_swallowed_and_gpu_success_is_not_retried(monkeypatch, tmp_path):
+    fake_torch(monkeypatch)
+    monkeypatch.setattr(pipeline, "_whisper_once", lambda *a: (_ for _ in ()).throw(RuntimeError("real problem")))
+    with pytest.raises(RuntimeError, match="real problem"):
+        pipeline.transcribe_words(tmp_path / "a.wav", "small", None, lambda m: None, "cpu", "int8")
+    calls = []
+    monkeypatch.setattr(pipeline, "_whisper_once", lambda *a: calls.append(a[-2:]) or ([], "en"))
+    pipeline.transcribe_words(tmp_path / "a.wav", "small", None, lambda m: None, "cuda", "float16")
+    assert calls == [("cuda", "float16")]
