@@ -1,0 +1,117 @@
+# Reference
+
+## Commands
+
+Run `howl COMMAND --help` for the full option list.
+
+| Command | What it does |
+|---|---|
+| `howl` | Open the interactive screen (the [queue](queue.md)) |
+| `howl FILE…` | Shorthand for `howl transcribe FILE…` |
+| `howl transcribe FILE…` | Transcribe, separate speakers, auto-name known speakers |
+| `howl tui [FILE]` | Open the screen. A recording or folder path pre-fills the form; a result `.json` opens in the viewer |
+| `howl show RESULT.json` | Who is who: talk time and sample lines per speaker |
+| `howl name RESULT.json LABEL NAME` | Name a speaker and save their voice |
+| `howl relabel RESULT.json…` | Re-match results against the speaker library |
+| `howl merge RESULT.json SRC DST` | Fold one speaker into another |
+| `howl tidy RESULT.json` | Join consecutive same-speaker sentences into blocks |
+| `howl speakers [list\|remove NAME\|export FILE\|import FILE]` | Manage and move the speaker library |
+| `howl export RESULT.json -p PROFILE -t TITLE` | Write the transcript into a note |
+| `howl profile [list\|show NAME\|init]` | Export profiles |
+| `howl config [show\|set KEY VALUE]` | Default model / device / precision |
+| `howl doctor` | Check the machine and the installation |
+| `howl setup` | Guided setup for a new computer |
+
+### `howl transcribe`
+
+| Option | Meaning |
+|---|---|
+| `--model` | `tiny`, `base`, `small`, `medium`, `distil-large-v3`, `large-v3` (default: your setting, else `small`) |
+| `--device` | `auto` (default), `cpu`, `cuda` |
+| `--compute-type` | `auto` (default), `int8`, `int8_float16`, `float16`, `float32` |
+| `--language` | Force a language code such as `en` (default: detect) |
+| `--min-speakers`, `--max-speakers` | If you know how many people there were |
+| `--out-dir` | Where to write results (default: next to each recording) |
+| `--formats` | Any of `md,txt,srt` (default `md,srt`); the `.json` is always written |
+| `--threshold` | Similarity needed to auto-name a speaker (default 0.5) |
+
+### `howl export`
+
+`-p/--profile` and `-t/--title` are required. Others: `--date YYYY-MM-DD`, `--note PATH`, `--heading TEXT` (`""` = end of note), `--placement start|end|before`, `--audio/--no-audio`, `--people/--no-people`, `--media PATH`, `--dry-run`, `-y/--yes`.
+
+### Others
+
+- `howl tidy`: `--max-words 80`, `--max-gap 2` (seconds).
+- `howl relabel`: `--threshold`.
+- `howl name`: `--no-enroll` (rename without saving the voice).
+- `howl tui`: `--media PATH` (the original recording, for playback).
+- `howl setup`: `-y/--yes`, `--skip-downloads`, `--skip-selftest`.
+- `howl doctor`: `--offline`.
+
+`howl doctor` exits with a non-zero status if a check fails, so it can be used in scripts.
+
+## Keyboard shortcuts
+
+### Queue screen (`howl`)
+
+| Key | Action |
+|---|---|
+| **Enter** (in a text box) | Add to the queue |
+| **→** (right arrow) | Accept the grey suggestion in a path box |
+| **Enter** (on a finished job) | Open its result |
+| **Ctrl+Q** | Quit (stops the running job) |
+
+### Viewer (`howl tui RESULT.json`)
+
+| Key | Action |
+|---|---|
+| **p** or **Enter** | Play the line (or a speaker sample, with the speaker list focused) |
+| **s** | Stop playing |
+| **n** | Name the speaker |
+| **a** | Accept an automatic match |
+| **x** | Clear the name (not them) |
+| **r** | Re-match speakers against the library |
+| **m** | Merge the speaker into another |
+| **e** | Edit the line's text |
+| **g** | Give the line to another speaker (or a new one) |
+| **j** | Join with the next line |
+| **J** | Join the speaker's whole run of lines |
+| **u** | Split a joined line |
+| **T** | Tidy the whole transcript |
+| **Ctrl+Z** / **Ctrl+Y** | Undo / redo |
+| **E** | Export to a note |
+| **f** | Filter to the highlighted speaker |
+| **Tab** | Switch between speaker list and transcript |
+| **Esc** | Back |
+
+### Export screen and profile editor
+
+| Key | Action |
+|---|---|
+| **Ctrl+S** | Export (export screen) or Save (profile editor) |
+| **Enter** (in the title or date box) | Export |
+| **→** | Accept a title suggestion |
+| **Esc** | Back, without writing anything |
+
+### Dialogs
+
+**Enter** confirms, **Esc** cancels. In a text box, **Ctrl+A** goes to the start of the line, **Ctrl+E** to the end.
+
+## Where things live
+
+| What | Where |
+|---|---|
+| Your transcripts | Next to each recording, or the output folder you chose: `NAME.json` (the real result), `NAME.md`, `NAME.srt`, and `NAME.json.orig` after the first edit |
+| Settings | `~/.config/howl/config.toml` |
+| Export profiles | `~/.config/howl/profiles.toml` (previous editor save: `profiles.toml.bak`) |
+| Speaker library | `~/.local/share/howl/speakers.json` |
+| Backups of notes Howl changed | `~/.local/share/howl/backups/` |
+| Whisper models | `~/.cache/huggingface/hub/` |
+| Speaker-separation models | `~/.cache/torch/pyannote/` |
+| Hugging Face login | Hugging Face's own cache (`~/.cache/huggingface/token`) |
+
+Setting `XDG_CONFIG_HOME` or `XDG_DATA_HOME` moves the first four. On Windows, `~` is your user folder.
+
+## Files Howl never touches
+
+Your original recordings, and (except when you export) your notes. Exports change one note, only by adding or replacing the transcript block (and the `people:` entries if enabled), and keep a backup first.

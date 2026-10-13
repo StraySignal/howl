@@ -44,7 +44,7 @@ def build_command(src: Path, out_dir: Path | None, model: str, language: str | N
 
 
 class PathSuggester(Suggester):
-    """Tab-complete filesystem paths in an Input (right arrow accepts the suggestion)."""
+    """Suggest filesystem paths as you type in an Input (the right arrow accepts the suggestion)."""
 
     def __init__(self, dirs_only: bool = False):
         super().__init__(use_cache=False, case_sensitive=True)
