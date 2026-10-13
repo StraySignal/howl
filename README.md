@@ -24,7 +24,8 @@ uv run hf auth login
 
 ```bash
 howl                                                 # interactive TUI: pick a file + output folder, watch progress
-howl tui meeting.json                                # browse a finished result (f filters to a speaker, tab switches pane)
+howl tui meeting.json                                # browse/edit a finished result (keys below)
+howl tui meeting.json --media ~/rec/meeting.mp4      # if the original recording isn't found automatically
 howl meeting.mp4                                     # same as `howl transcribe`; writes meeting.json/.md/.srt next to the file
 howl show meeting.json                      # who is SPEAKER_00 / _01 ...
 howl name meeting.json SPEAKER_01 "Alice"   # names them and enrolls their voice
@@ -32,7 +33,9 @@ howl relabel old1.json old2.json            # apply new library entries to older
 howl speakers                               # list library; `speakers remove NAME` to drop one
 ```
 
-Next recording, enrolled people are labelled automatically. Names you set by hand are never overwritten by auto-matching. Enrolling the same person from several recordings improves matching; enrolling the wrong label pollutes it (fix with `speakers remove`).
+In the result viewer: `p` plays the highlighted section (with the speakers table focused, a sample of that speaker), `s` stops, `n` names a speaker (names from your library autocomplete), `a` accepts an auto-match, `x` marks a speaker as not-that-person, `r` re-runs library matching, `f` filters to one speaker, `Tab` switches pane, `Esc` goes back. Playback needs `ffplay` (part of ffmpeg). The first edit to a result saves the untouched original as `<name>.json.orig`.
+
+Next recording, enrolled people are labelled automatically. Names you set by hand are never overwritten by auto-matching. Enrolling the same person from several recordings improves matching. Each voice sample remembers which result and speaker it came from, so renaming or clearing a speaker replaces or removes exactly that sample (`speakers remove NAME` drops a whole person).
 
 Library: `~/.local/share/howl/speakers.json` (embeddings only, no audio). The result `.json` is the source of truth; md/srt/txt are re-rendered from it.
 

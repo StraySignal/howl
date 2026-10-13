@@ -1,20 +1,45 @@
-"""A transcript result opened for viewing (and, in later branches, editing).
+"""A transcript result opened for viewing and editing speakers.
 
 No UI code here. Results saved by older versions (paragraph utterances, no sentence parts) are
 upgraded to sentence sections in memory on load; the file on disk isn't touched until a save.
+Every mutating method saves straight away and returns a short status message for the UI.
+The first save of a result copies the untouched original to `<name>.json.orig`.
 """
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 from . import formats
+from .library import DEFAULT_THRESHOLD, SpeakerLibrary
 from .transcript import split_all, upgrade_result
 
 
+def existing_formats(json_path: Path) -> list[str]:
+    return [f for f in formats.RENDERERS if json_path.with_suffix("." + f).exists()]
+
+
+def write_outputs(result: dict, json_path: Path, fmts: list[str]) -> None:
+    json_path.write_text(json.dumps(result, indent=1))
+    for f in fmts:
+        json_path.with_suffix("." + f).write_text(formats.RENDERERS[f](result))
+
+
+def apply_library(result: dict, lib: SpeakerLibrary, threshold: float = DEFAULT_THRESHOLD) -> None:
+    """Fill in names for speakers the library recognises. Never overwrites names set by hand."""
+    matches = lib.match(result["embeddings"], threshold)
+    for label, info in result["speakers"].items():
+        if info.get("manual"):
+            continue
+        hit = matches.get(label)
+        info["name"], info["score"] = (hit[0], round(hit[1], 3)) if hit else (None, None)
+
+
 class Session:
-    def __init__(self, path: Path, media: Path | None = None):
+    def __init__(self, path: Path, media: Path | None = None, library: SpeakerLibrary | None = None):
         self.path = Path(path)
+        self.lib = library or SpeakerLibrary()
         if not self.path.is_file():
             raise FileNotFoundError(self.path)
         self.result: dict = json.loads(self.path.read_text())
@@ -58,3 +83,71 @@ class Session:
         candidates = [self._media_override, Path(stored) if stored else None,
                       self.path.parent / name, self.path.parent.parent / name, Path.home() / name]
         return next((c for c in candidates if c and c.is_file()), None)
+
+    def sample_segments(self, label: str, n: int = 3, max_len: float = 8.0) -> list[tuple[float, float]]:
+        """(start, duration) clips for hearing a speaker: their longest turns, in time order."""
+        secs = sorted((x for x in self.sections if x["speaker"] == label),
+                      key=lambda x: x["end"] - x["start"], reverse=True)[:n]
+        return [(x["start"], min(x["end"] - x["start"], max_len)) for x in sorted(secs, key=lambda x: x["start"])]
+
+    def section_segment(self, index: int, pad: float = 0.2) -> tuple[float, float]:
+        """(start, duration) for playing one section, with a little lead-in and tail."""
+        sec = self.sections[index]
+        start = max(0.0, sec["start"] - pad)
+        return start, sec["end"] + pad - start
+
+    # ---- persistence ---------------------------------------------------------------
+
+    def _key(self, label: str) -> str:
+        """Provenance tag for a library sample taken from this result's speaker."""
+        return f"{self.path.resolve()}#{label}"
+
+    def save(self) -> None:
+        orig = self.path.with_name(self.path.name + ".orig")
+        if not orig.exists():
+            shutil.copy2(self.path, orig)
+        write_outputs(self.result, self.path, existing_formats(self.path) or ["md"])
+
+    # ---- speaker naming ------------------------------------------------------------
+
+    def rename(self, label: str, name: str) -> str:
+        """Name a speaker and enroll (or update) their voice sample in the library."""
+        name = name.strip()
+        if not name:
+            return self.clear_name(label)
+        self.speakers[label].update(name=name, score=None, manual=True)
+        emb = self.result["embeddings"].get(label)
+        msg = f"{label} is now {name}"
+        if emb is None:
+            msg += " (no voice data, not enrolled)"
+        else:
+            n = self.lib.enroll(name, emb, source=self._key(label))
+            msg += f" (enrolled, {n} sample{'s' if n != 1 else ''})"
+        twins = [l for l, i in self.speakers.items() if l != label and i.get("name") == name]
+        if twins:
+            msg += f"; {twins[0]} has the same name"
+        self.save()
+        return msg
+
+    def accept(self, label: str) -> str:
+        """Confirm an auto-match: keeps the name and adds this voice as a library sample."""
+        name = self.speakers[label].get("name")
+        if not name:
+            return f"{label} has no name to accept"
+        return self.rename(label, name)
+
+    def clear_name(self, label: str) -> str:
+        """Mark a speaker as unknown: drops their library sample and stops auto-matching them."""
+        self.lib.unenroll_source(self._key(label))
+        self.speakers[label].update(name=None, score=None, manual=True)
+        self.save()
+        return f"{label} cleared"
+
+    def rematch(self, threshold: float = DEFAULT_THRESHOLD) -> str:
+        """Re-run library matching (picks up people enrolled since this result was made)."""
+        before = {l: i.get("name") for l, i in self.speakers.items()}
+        apply_library(self.result, self.lib, threshold)
+        changed = [l for l, i in self.speakers.items() if i.get("name") != before[l]]
+        if changed:
+            self.save()
+        return f"re-matched: {len(changed)} speaker{'s' if len(changed) != 1 else ''} changed"

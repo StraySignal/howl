@@ -1,7 +1,8 @@
 """howl command line interface.
 
   howl                               open the interactive TUI
-  howl tui [FILE]                    same, optionally with an input file pre-filled
+  howl tui [FILE]                    same; FILE pre-fills the form, or opens a result .json
+                                     (p play, n name speaker, a accept match, x clear, r re-match)
   howl FILE...                       shorthand for `howl transcribe FILE...`
   howl transcribe FILE...            transcribe + diarize + auto-label known speakers
   howl show RESULT.json              who is who (talk time + sample lines)
@@ -12,32 +13,16 @@
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
 
 from . import formats
 from .library import DEFAULT_THRESHOLD, SpeakerLibrary
+from .session import Session, apply_library, write_outputs
 
 
 def log(msg: str) -> None:
     print(msg, file=sys.stderr, flush=True)
-
-
-def write_outputs(result: dict, json_path: Path, fmts: list[str]) -> None:
-    json_path.write_text(json.dumps(result, indent=1))
-    for f in fmts:
-        json_path.with_suffix("." + f).write_text(formats.RENDERERS[f](result))
-
-
-def apply_library(result: dict, lib: SpeakerLibrary, threshold: float) -> None:
-    """Fill in names for speakers the library recognises. Never overwrites names set by hand."""
-    matches = lib.match(result["embeddings"], threshold)
-    for label, info in result["speakers"].items():
-        if info.get("manual"):
-            continue
-        hit = matches.get(label)
-        info["name"], info["score"] = (hit[0], round(hit[1], 3)) if hit else (None, None)
 
 
 def cmd_transcribe(args) -> int:
@@ -64,7 +49,7 @@ def cmd_transcribe(args) -> int:
             turns, embeddings = pipeline.diarize(wav, args.min_speakers, args.max_speakers, log)
         labels = sorted({t["speaker"] for t in turns})
         result = {
-            "source": src.name, "model": args.model, "language": lang,
+            "source": src.name, "source_path": str(src.resolve()), "model": args.model, "language": lang,
             "speakers": {l: {"name": None, "score": None, "manual": False} for l in labels},
             "embeddings": embeddings,
             "utterances": pipeline.merge(words, turns),
@@ -76,60 +61,48 @@ def cmd_transcribe(args) -> int:
     return 0
 
 
-def load_result(path: str) -> tuple[Path, dict]:
-    p = Path(path)
-    if not p.is_file():
-        raise SystemExit(f"{p} not found")
-    return p, json.loads(p.read_text())
-
-
-def existing_formats(json_path: Path) -> list[str]:
-    return [f for f in formats.RENDERERS if json_path.with_suffix("." + f).exists()]
+def open_session(path: str) -> Session:
+    try:
+        return Session(Path(path))
+    except (OSError, ValueError) as e:
+        raise SystemExit(str(e))
 
 
 def cmd_tui(args) -> int:
     from .tui import main as tui_main  # imported lazily: Textual isn't needed for plain CLI use
 
-    return tui_main(args.file)
+    return tui_main(args.file, args.media)
 
 
 def cmd_show(args) -> int:
-    _, result = load_result(args.result)
-    for label, info in result["speakers"].items():
-        utts = [u for u in result["utterances"] if u["speaker"] == label]
-        talk = sum(u["end"] - u["start"] for u in utts)
-        who = info["name"] or "(unnamed)"
-        extra = f" score={info['score']}" if info.get("score") else ""
-        print(f"{label}: {who}{extra}  {talk / 60:.1f} min, {len(utts)} turns")
-        for u in sorted(utts, key=lambda u: len(u["text"]), reverse=True)[:2]:
-            print(f"    [{formats._ts(u['start'])}] {u['text'][:120]}")
+    session = open_session(args.result)
+    for label in session.labels():
+        s = session.stats(label)
+        who = s["name"] or "(unnamed)"
+        extra = f" score={s['score']}" if s["score"] else ""
+        print(f"{label}: {who}{extra}  {s['talk'] / 60:.1f} min, {s['turns']} sections")
+        secs = [x for x in session.sections if x["speaker"] == label]
+        for x in sorted(secs, key=lambda x: len(x["text"]), reverse=True)[:2]:
+            print(f"    [{formats._ts(x['start'])}] {x['text'][:120]}")
     return 0
 
 
 def cmd_name(args) -> int:
-    path, result = load_result(args.result)
-    if args.label not in result["speakers"]:
-        raise SystemExit(f"no speaker {args.label!r}; have: {', '.join(result['speakers'])}")
-    result["speakers"][args.label].update(name=args.name, score=None, manual=True)
-    if not args.no_enroll:
-        emb = result["embeddings"].get(args.label)
-        if emb is None:
-            log("warning: no usable voice embedding for this speaker (too little speech); not enrolled")
-        else:
-            n = SpeakerLibrary().enroll(args.name, emb)
-            log(f"enrolled {args.name} ({n} sample{'s' if n != 1 else ''})")
-    write_outputs(result, path, existing_formats(path) or ["md"])
+    session = open_session(args.result)
+    if args.label not in session.speakers:
+        raise SystemExit(f"no speaker {args.label!r}; have: {', '.join(session.speakers)}")
+    if args.no_enroll:
+        session.speakers[args.label].update(name=args.name, score=None, manual=True)
+        session.save()
+        log(f"{args.label} is now {args.name} (not enrolled)")
+    else:
+        log(session.rename(args.label, args.name))
     return 0
 
 
 def cmd_relabel(args) -> int:
-    lib = SpeakerLibrary()
     for p in args.results:
-        path, result = load_result(p)
-        apply_library(result, lib, args.threshold)
-        write_outputs(result, path, existing_formats(path) or ["md"])
-        named = [f"{l}={i['name']}" for l, i in result["speakers"].items() if i["name"]]
-        log(f"{path}: {', '.join(named) or 'nobody recognised'}")
+        log(f"{p}: {open_session(p).rematch(args.threshold)}")
     return 0
 
 
@@ -164,7 +137,8 @@ def main(argv: list[str] | None = None) -> int:
     t.set_defaults(func=cmd_transcribe)
 
     ui = sub.add_parser("tui", help="interactive terminal UI")
-    ui.add_argument("file", nargs="?", help="input file to pre-fill")
+    ui.add_argument("file", nargs="?", help="input file to pre-fill, or a result .json to browse")
+    ui.add_argument("--media", help="original recording for playback (if not found automatically)")
     ui.set_defaults(func=cmd_tui)
 
     s = sub.add_parser("show", help="summarise speakers in a result")

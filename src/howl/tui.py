@@ -74,9 +74,10 @@ class HowlApp(App):
     """
     BINDINGS = [("ctrl+q", "quit", "Quit")]
 
-    def __init__(self, input_path: str | None = None):
+    def __init__(self, input_path: str | None = None, media: str | None = None):
         super().__init__()
         self._initial = input_path
+        self._media = media  # original recording for playback, if it isn't where the result says
         self._proc: asyncio.subprocess.Process | None = None
         self._result_path: Path | None = None  # set when a run reports the .json it wrote
 
@@ -114,7 +115,7 @@ class HowlApp(App):
 
     def _open_result(self, path: Path) -> None:
         try:
-            screen = open_result(path)
+            screen = open_result(path, self._media)
         except (OSError, ValueError) as e:  # missing file, bad JSON, or not a howl result
             self.notify(f"Can't open {path.name}: {e}", severity="error")
             return
@@ -204,6 +205,6 @@ class HowlApp(App):
         (again if view.disabled else view).focus()
 
 
-def main(input_path: str | None = None) -> int:
-    HowlApp(input_path).run()
+def main(input_path: str | None = None, media: str | None = None) -> int:
+    HowlApp(input_path, media).run()
     return 0

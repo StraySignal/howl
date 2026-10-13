@@ -1,4 +1,8 @@
-"""Result viewer screen: speakers on the left, sentence sections on the right (read-only for now)."""
+"""Result viewer screen: speakers on the left, sentence sections on the right.
+
+Speaker actions apply to the speaker under the cursor in the table, or (with the sections list
+focused) to the speaker of the highlighted section, so you can name someone right where you hear them.
+"""
 from __future__ import annotations
 
 from pathlib import Path
@@ -12,6 +16,8 @@ from textual.widgets import DataTable, Footer, Header, OptionList
 from textual.widgets.option_list import Option
 
 from .formats import _ts
+from .modals import NameModal
+from .player import Player
 from .session import Session
 
 # Distinct, readable on dark and light terminals.
@@ -20,7 +26,13 @@ PALETTE = ["cyan", "magenta", "yellow", "green", "blue", "red", "bright_cyan", "
 
 class ResultScreen(Screen):
     BINDINGS = [
-        Binding("f", "toggle_filter", "Filter to speaker"),
+        Binding("p", "play", "Play"),
+        Binding("s", "stop", "Stop"),
+        Binding("n", "name", "Name speaker"),
+        Binding("a", "accept", "Accept match"),
+        Binding("x", "clear", "Clear name"),
+        Binding("r", "rematch", "Re-match"),
+        Binding("f", "toggle_filter", "Filter"),
         Binding("tab", "switch_pane", "Switch pane"),
         Binding("escape", "back", "Back"),
     ]
@@ -29,10 +41,12 @@ class ResultScreen(Screen):
     #sections { width: 1fr; border: round $primary; }
     """
 
-    def __init__(self, session: Session):
+    def __init__(self, session: Session, player: Player | None = None):
         super().__init__()
         self.session = session
+        self.player = player or Player(on_change=self._player_changed)
         self.filter_label: str | None = None  # None = show every speaker
+        self.playing = False
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -42,14 +56,20 @@ class ResultScreen(Screen):
         yield Footer()
 
     def on_mount(self) -> None:
-        self.sub_title = self.session.result.get("source", self.session.path.name)
         table = self.query_one("#speakers", DataTable)
         table.add_columns("Speaker", "Name", "Match", "Talk", "Turns")
         self.refresh_speakers()
         self.refresh_sections()
+        self.update_subtitle()
         self.query_one("#sections", OptionList).focus()
 
+    def on_unmount(self) -> None:
+        self.player.stop()
+
     # ---- rendering -----------------------------------------------------------------
+
+    def update_subtitle(self) -> None:
+        self.sub_title = self.session.result.get("source", self.session.path.name) + ("   [playing]" if self.playing else "")
 
     def color(self, label: str) -> str:
         labels = self.session.labels()
@@ -57,12 +77,15 @@ class ResultScreen(Screen):
 
     def refresh_speakers(self) -> None:
         table = self.query_one("#speakers", DataTable)
+        row = table.cursor_row
         table.clear()
         for label in self.session.labels():
             s = self.session.stats(label)
             match = f"{s['score']:.2f}" if s["score"] else ("set" if s["manual"] and s["name"] else "")
             table.add_row(Text(label, style=self.color(label)), s["name"] or "-", match,
                           f"{s['talk'] / 60:.1f}m", str(s["turns"]), key=label)
+        if table.row_count:
+            table.move_cursor(row=min(row, table.row_count - 1))
 
     def refresh_sections(self) -> None:
         listing = self.query_one("#sections", OptionList)
@@ -82,8 +105,20 @@ class ResultScreen(Screen):
         listing.add_options(options)
         if options:
             listing.highlighted = next((i for i, o in enumerate(options) if o.id == keep), 0)
-        self.query_one("#sections").border_title = (
-            f"{len(options)} sections" + (f" - {self.session.display_name(self.filter_label)} only" if self.filter_label else ""))
+        listing.border_title = f"{len(options)} sections" + (
+            f" - {self.session.display_name(self.filter_label)} only" if self.filter_label else "")
+
+    def refresh_all(self) -> None:
+        self.refresh_speakers()
+        self.refresh_sections()
+
+    # ---- what the cursor is on -----------------------------------------------------
+
+    def highlighted_section(self) -> int | None:
+        listing = self.query_one("#sections", OptionList)
+        if listing.highlighted is None or not listing.option_count:
+            return None
+        return int(listing.get_option_at_index(listing.highlighted).id)
 
     def highlighted_speaker(self) -> str | None:
         """Speaker under the cursor in the table, else the speaker of the highlighted section."""
@@ -91,12 +126,87 @@ class ResultScreen(Screen):
             table = self.query_one("#speakers", DataTable)
             if table.row_count:
                 return table.coordinate_to_cell_key(table.cursor_coordinate).row_key.value
-        listing = self.query_one("#sections", OptionList)
-        if listing.highlighted is not None:
-            return self.session.sections[int(listing.get_option_at_index(listing.highlighted).id)]["speaker"]
-        return None
+        idx = self.highlighted_section()
+        return self.session.sections[idx]["speaker"] if idx is not None else None
 
-    # ---- actions -------------------------------------------------------------------
+    # ---- playback ------------------------------------------------------------------
+
+    def _player_changed(self, playing: bool) -> None:
+        """Called from the player's thread."""
+        self.app.call_from_thread(self._set_playing, playing)
+
+    def _set_playing(self, playing: bool) -> None:
+        self.playing = playing
+        self.update_subtitle()
+
+    def action_play(self) -> None:
+        """Hear the highlighted section, or a short sample of the speaker if the table has focus."""
+        media = self.session.media_path()
+        if media is None:
+            self.notify("Original recording not found. Open with: howl tui FILE.json --media PATH",
+                        severity="warning")
+            return
+        if not self.player.available:
+            self.notify(f"'{self.player.binary}' not found (it comes with ffmpeg)", severity="error")
+            return
+        if self.focused is self.query_one("#speakers"):
+            label = self.highlighted_speaker()
+            clips = self.session.sample_segments(label) if label else []
+        else:
+            idx = self.highlighted_section()
+            clips = [self.session.section_segment(idx)] if idx is not None else []
+        if clips:
+            self.player.play(media, clips)
+
+    def action_stop(self) -> None:
+        self.player.stop()
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        event.stop()
+        self.action_play()  # Enter on a section plays it
+
+    def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
+        event.stop()
+        self.action_play()  # Enter on a speaker plays a sample of them
+
+    # ---- speaker naming ------------------------------------------------------------
+
+    def _need_speaker(self) -> str | None:
+        label = self.highlighted_speaker()
+        if label is None:
+            self.notify("No speaker selected", severity="warning")
+        return label
+
+    def action_name(self) -> None:
+        label = self._need_speaker()
+        if label is None:
+            return
+        s = self.session.stats(label)
+        hint = "" if s["has_voice"] else "Too little speech to learn this voice; the name won't be enrolled."
+
+        def done(name: str | None) -> None:
+            if name is None:
+                return
+            self.notify(self.session.rename(label, name))
+            self.refresh_all()
+
+        self.app.push_screen(NameModal(f"Name for {label}", s["name"] or "", self.session.lib.names(), hint), done)
+
+    def action_accept(self) -> None:
+        if (label := self._need_speaker()):
+            self.notify(self.session.accept(label))
+            self.refresh_all()
+
+    def action_clear(self) -> None:
+        if (label := self._need_speaker()):
+            self.notify(self.session.clear_name(label))
+            self.refresh_all()
+
+    def action_rematch(self) -> None:
+        self.notify(self.session.rematch())
+        self.refresh_all()
+
+    # ---- view ----------------------------------------------------------------------
 
     def action_toggle_filter(self) -> None:
         self.filter_label = None if self.filter_label else self.highlighted_speaker()
@@ -110,5 +220,5 @@ class ResultScreen(Screen):
         self.dismiss()
 
 
-def open_result(path: str | Path, media: str | Path | None = None) -> ResultScreen:
-    return ResultScreen(Session(Path(path), Path(media) if media else None))
+def open_result(path: str | Path, media: str | Path | None = None, player: Player | None = None) -> ResultScreen:
+    return ResultScreen(Session(Path(path), Path(media) if media else None), player)
