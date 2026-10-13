@@ -266,6 +266,17 @@ def cmd_speakers(args) -> int:
             raise SystemExit("usage: howl speakers remove NAME")
         print("removed" if lib.remove(args.name) else f"no such speaker: {args.name}")
         return 0
+    if args.action == "rename":
+        if not args.name or not args.new:
+            raise SystemExit("usage: howl speakers rename OLD NEW")
+        try:
+            n = lib.rename(args.name, args.new)
+        except KeyError:
+            raise SystemExit(f"no such speaker: {args.name}")
+        except ValueError as e:
+            raise SystemExit(str(e))
+        print(f"{args.name} is now {args.new.strip()} ({n} voice samples). Existing transcripts keep the name they were given.")
+        return 0
     if args.action == "export":
         if not args.name:
             raise SystemExit("usage: howl speakers export FILE")
@@ -384,8 +395,9 @@ def main(argv: list[str] | None = None) -> int:
     r.set_defaults(func=cmd_relabel)
 
     sp = sub.add_parser("speakers", help="list or remove people in the speaker library")
-    sp.add_argument("action", nargs="?", default="list", choices=["list", "remove", "export", "import"])
-    sp.add_argument("name", nargs="?", help="person to remove, or the file for export / import")
+    sp.add_argument("action", nargs="?", default="list", choices=["list", "remove", "rename", "export", "import"])
+    sp.add_argument("name", nargs="?", help="person to remove or rename, or the file for export / import")
+    sp.add_argument("new", nargs="?", help="the new name (for rename)")
     sp.set_defaults(func=cmd_speakers)
 
     argv = sys.argv[1:] if argv is None else list(argv)

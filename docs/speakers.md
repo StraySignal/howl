@@ -51,6 +51,28 @@ Sometimes Howl splits one person into two labels (`SPEAKER_02` and `SPEAKER_05`,
 
 The reverse problem (two people merged into one label) can't be split automatically. Give the lines that belong to someone else to another speaker, one at a time with **g**.
 
+## The speaker library screen
+
+Choose **Speaker library** on the main menu (press **s**) to see everyone Howl knows by voice:
+
+```
+ Person   Voice samples   From recordings
+ Alice                 4                3
+ Bob                   1                -
+```
+
+**Voice samples** is how many examples of their voice Howl holds; **From recordings** is how many different transcripts those came from (a dash means samples with no recorded source, from an early version or an import). Press **Enter** on a person to see which recordings.
+
+| Key | What it does |
+|---|---|
+| **r** | **Rename** the person. If the new name already exists, Howl asks and then combines the two |
+| **d** | **Remove** them and their voice samples (asks first) |
+| **x** | **Export** the whole library: pick a folder, then a file name (default `howl-voices.json`) |
+| **i** | **Import** a library exported from another computer. Safe to repeat |
+| **Esc** | Back to the menu |
+
+Renaming or removing here changes the **library only**. Transcripts you've already named keep the names they were given (open one and rename the speaker there to change it), and removing someone just means Howl won't recognise their voice automatically from now on.
+
 ## From the command line
 
 ```bash
@@ -60,6 +82,7 @@ howl name meeting.json SPEAKER_01 "Alice" --no-enroll    # rename without touchi
 howl relabel old1.json old2.json             # re-match older results against the library
 howl merge meeting.json SPEAKER_05 SPEAKER_02            # fold SPEAKER_05 into SPEAKER_02
 howl speakers                                # list everyone in the library, with sample counts
+howl speakers rename "Bob" "Robert"          # rename a person (combines if "Robert" exists)
 howl speakers remove "Alice"                 # forget a person entirely
 ```
 

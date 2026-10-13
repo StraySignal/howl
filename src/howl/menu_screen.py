@@ -31,6 +31,7 @@ ITEMS = [
     MenuItem("q", "Transcribe many", "a batch, per-file folders and profiles", "queue"),
     MenuItem("p", "Past transcripts", "reopen, edit, name speakers, export", "history"),
     MenuItem("o", "Open a transcript…", "pick one from disk to edit or export", "open"),
+    MenuItem("s", "Speaker library", "who Howl knows; rename, remove, move", "speakers"),
     MenuItem("e", "Export profiles", "edit, copy or delete the ones you have", "profiles"),
     MenuItem("n", "New export profile", "set up a new destination in your notes", "newprofile"),
     MenuItem("?", "Help", "keys, and where the documentation is", "help"),
@@ -132,6 +133,10 @@ class MenuScreen(Screen):
     def go_history(self) -> None:
         from .history_screen import HistoryScreen
         self.app.push_screen(HistoryScreen())
+
+    def go_speakers(self) -> None:
+        from .speakers_screen import SpeakersScreen
+        self.app.push_screen(SpeakersScreen())
 
     def go_profiles(self) -> None:
         from .profiles_screen import ProfilesScreen
