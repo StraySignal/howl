@@ -1,17 +1,59 @@
-"""Headless tests for the TUI harness. Uses a stand-in command, so no ML models are loaded."""
+"""Headless tests for the queue UI. A stand-in command replaces `howl transcribe`, so no models load."""
 import asyncio
 import sys
 import time
 from pathlib import Path
 
-from textual.widgets import Input, Label, RichLog
+from textual.widgets import Button, DataTable, Input, Label, RichLog
 
 from howl import tui
+from howl.jobqueue import CANCELLED, DONE, QUEUED, RUNNING
 from howl.tui import HowlApp, PathSuggester, build_command
+from howl.viewer import ResultScreen
 
 
 def run(coro):
     return asyncio.run(coro)
+
+
+def fake(monkeypatch, code: str):
+    """Replace the transcribe command with `python -c code` (SRC is replaced by the file's name)."""
+    monkeypatch.setattr(tui, "build_command", lambda src, out, model, lang: [
+        sys.executable, "-u", "-c", code.replace("SRC", src.name)])
+
+
+def touch(folder: Path, *names) -> list[Path]:
+    out = []
+    for n in names:
+        p = folder / n
+        p.write_text("x")
+        out.append(p)
+    return out
+
+
+async def add(app, pilot, path, out=""):
+    app.query_one("#input", Input).value = str(path)
+    app.query_one("#output", Input).value = str(out)
+    await pilot.click("#add")
+    await pilot.pause(0.3)   # a Button ignores clicks for ~0.2 s after a press (its "active" effect)
+
+
+async def finish(app, pilot):
+    if app.queue._task:
+        await asyncio.wait_for(app.queue._task, 30)
+    await pilot.pause()
+
+
+def cell(app, job_id, col):
+    return app.query_one("#jobs", DataTable).get_cell(str(job_id), col)
+
+
+def log_lines(app):
+    return [l.text for l in app.query_one("#log", RichLog).lines]
+
+
+def error_text(app):
+    return str(app.query_one("#error", Label).render())
 
 
 def test_build_command_minimal_and_full():
@@ -32,71 +74,179 @@ def test_path_suggester(tmp_path):
     assert run(s.get_suggestion(str(tmp_path / "zzz"))) is None
 
 
-def test_missing_file_shows_error_and_stays_on_form(tmp_path):
+def test_bad_paths_show_an_error_and_add_nothing(tmp_path):
+    (tmp_path / "plain.txt").write_text("x")
+
     async def go():
         app = HowlApp()
         async with app.run_test() as pilot:
-            app.query_one("#input", Input).value = str(tmp_path / "nope.mp4")
-            await pilot.click("#start")
-            await pilot.pause()
-            assert "File not found" in str(app.query_one("#error", Label).render())
-            assert app.query_one("#form").display and not app.query_one("#run").display
+            await add(app, pilot, tmp_path / "nope.mp4")
+            assert "Not found" in error_text(app) and not app.queue.jobs
+            await add(app, pilot, tmp_path)                                  # a folder with no recordings in it
+            assert "No new audio or video files" in error_text(app) and not app.queue.jobs
+            await add(app, pilot, tmp_path / "plain.txt", out=tmp_path / "plain.txt")   # output is a file, not a folder
+            assert "not a folder" in error_text(app) and not app.queue.jobs
     run(go())
 
 
-def test_run_streams_output_and_finishes(tmp_path, monkeypatch):
-    src = tmp_path / "a.wav"
-    src.write_text("x")
-    # stand-in for `howl transcribe`: prints two lines and exits 0
-    monkeypatch.setattr(tui, "build_command", lambda *a, **k: [
-        sys.executable, "-c", "print('== a.wav'); print('wrote out.json')"])
+def test_added_file_runs_and_streams_into_the_table_and_log(tmp_path, monkeypatch):
+    fake(monkeypatch, "print('== SRC'); print('wrote /out/SRC.json (+md)')")
+    src, = touch(tmp_path, "a.wav")
 
     async def go():
-        app = HowlApp(str(src))
+        app = HowlApp()
         async with app.run_test() as pilot:
-            await pilot.click("#start")
-            await app.workers.wait_for_complete()
-            await pilot.pause()
-            lines = [l.text for l in app.query_one("#log", RichLog).lines]
-            assert lines == ["== a.wav", "wrote out.json"]
-            assert str(app.query_one("#status", Label).render()) == "Done."
-            assert not app.query_one("#again").disabled
+            await add(app, pilot, src)
+            assert app.query_one("#input", Input).value == ""                # cleared, ready for the next one
+            await finish(app, pilot)
+            assert cell(app, 1, "status").plain == "done" and cell(app, 1, "file") == "a.wav"
+            assert log_lines(app) == ["== a.wav", "wrote /out/a.wav.json (+md)"]
+            assert "1 done" in app.sub_title
+            assert not app.query_one("#view", Button).disabled and app.query_one("#cancel", Button).disabled
     run(go())
 
 
-def test_failure_and_cancel_are_reported(tmp_path, monkeypatch):
-    src = tmp_path / "a.wav"
-    src.write_text("x")
+def test_a_folder_adds_its_recordings_and_skips_already_transcribed(tmp_path, monkeypatch):
+    fake(monkeypatch, "print('ok')")
+    touch(tmp_path, "b.mp4", "a.wav", "notes.txt", "done.m4a", "done.json")
 
-    async def go(code_cmd, expect, cancel=False):
-        monkeypatch.setattr(tui, "build_command", lambda *a, **k: code_cmd)
-        app = HowlApp(str(src))
+    async def go():
+        app = HowlApp()
         async with app.run_test() as pilot:
-            await pilot.click("#start")
-            if cancel:
-                await pilot.pause(0.5)
-                await pilot.click("#cancel")
-            await app.workers.wait_for_complete()
-            await pilot.pause()
-            assert expect in str(app.query_one("#status", Label).render())
+            await add(app, pilot, tmp_path)
+            await finish(app, pilot)
+            assert [j.src.name for j in app.queue.jobs] == ["a.wav", "b.mp4"]      # sorted; media only; done.m4a skipped
+            assert any("Skipped 1 already transcribed" in n.message for n in app._notifications)
+            await add(app, pilot, tmp_path)                                       # again: everything has a result now?
+    run(go())
 
-    run(go([sys.executable, "-c", "import sys; sys.exit(3)"], "Failed (exit code 3)"))
-    run(go([sys.executable, "-c", "import time; time.sleep(30)"], "Cancelled", cancel=True))
+
+def test_jobs_run_in_order_and_selecting_a_row_shows_that_jobs_log(tmp_path, monkeypatch):
+    fake(monkeypatch, "import time; print('log for SRC'); time.sleep(0.2)")
+    a, b = touch(tmp_path, "a.wav", "b.wav")
+
+    async def go():
+        app = HowlApp()
+        async with app.run_test() as pilot:
+            await add(app, pilot, a)
+            await add(app, pilot, b)
+            await finish(app, pilot)
+            assert [j.status for j in app.queue.jobs] == [DONE, DONE]
+            assert app.queue.jobs[0].finished <= app.queue.jobs[1].started        # strictly one after the other
+            table = app.query_one("#jobs", DataTable)
+            table.move_cursor(row=0)
+            await pilot.pause()
+            assert log_lines(app) == ["log for a.wav"]
+            table.move_cursor(row=1)
+            await pilot.pause()
+            assert log_lines(app) == ["log for b.wav"]
+    run(go())
+
+
+def test_cancel_current_then_the_next_job_runs(tmp_path, monkeypatch):
+    fake(monkeypatch, "import time; print('go'); time.sleep(60 if 'slow' in 'SRC' else 0)")
+    slow, quick = touch(tmp_path, "slow.wav", "quick.wav")
+
+    async def go():
+        app = HowlApp()
+        async with app.run_test() as pilot:
+            await add(app, pilot, slow)
+            await add(app, pilot, quick)
+            for _ in range(100):
+                if app.queue.jobs[0].log:
+                    break
+                await pilot.pause(0.05)
+            assert not app.query_one("#cancel", Button).disabled
+            await pilot.click("#cancel")
+            await finish(app, pilot)
+            assert [j.status for j in app.queue.jobs] == [CANCELLED, DONE]
+            assert app.query_one("#cancel", Button).disabled
+    run(go())
+
+
+def test_remove_a_queued_job_but_not_a_running_one(tmp_path, monkeypatch):
+    fake(monkeypatch, "import time; time.sleep(30 if 'a.' in 'SRC' else 0)")   # a runs "forever"; b waits behind it
+    a, b = touch(tmp_path, "a.wav", "b.wav")
+
+    async def go():
+        app = HowlApp()
+        async with app.run_test() as pilot:
+            await add(app, pilot, a)
+            await add(app, pilot, b)
+            table = app.query_one("#jobs", DataTable)
+            for _ in range(100):
+                if app.queue.jobs[0].status == RUNNING:
+                    break
+                await pilot.pause(0.05)
+            table.move_cursor(row=0)
+            await pilot.pause()
+            assert app.query_one("#remove", Button).disabled                  # the running job can't be removed
+            table.move_cursor(row=1)
+            await pilot.pause()
+            assert not app.query_one("#remove", Button).disabled
+            await pilot.click("#remove")
+            await pilot.pause()
+            assert [j.src.name for j in app.queue.jobs] == ["a.wav"] and table.row_count == 1
+            app.queue.cancel_current()
+            await finish(app, pilot)
+            assert app.queue.jobs[0].status == CANCELLED
+    run(go())
+
+
+def test_view_result_opens_the_viewer_for_a_finished_job(tmp_path, monkeypatch):
+    import json
+    from howl.transcript import make_section
+    result = {"source": "meet.wav", "model": "small", "language": "en",
+              "speakers": {"SPEAKER_00": {"name": None, "score": None, "manual": False}}, "embeddings": {},
+              "utterances": [make_section("SPEAKER_00", [{"start": 0, "end": 1, "text": "Hello."}])]}
+    js = tmp_path / "meet.json"
+    js.write_text(json.dumps(result))
+    src, = touch(tmp_path, "meet.wav")
+    js_other = tmp_path / "x"
+    fake(monkeypatch, f"import time; print('wrote {js} (+md)'); time.sleep(1)")   # result is known before it's done
+
+    async def go():
+        app = HowlApp()
+        async with app.run_test(size=(120, 30)) as pilot:
+            await add(app, pilot, src, out=tmp_path)
+            assert app.queue.jobs[0].status == RUNNING and app.query_one("#view", Button).disabled   # not until it's done
+            await finish(app, pilot)
+            await pilot.click("#view")
+            await pilot.pause()
+            assert isinstance(app.screen, ResultScreen)
+            await pilot.press("escape")
+            await pilot.pause()
+            app.query_one("#jobs", DataTable).focus()
+            await pilot.press("enter")                                        # Enter on the row opens it too
+            await pilot.pause()
+            assert isinstance(app.screen, ResultScreen)
+    run(go())
+
+
+def test_json_argument_opens_the_viewer_and_bad_json_only_notifies(tmp_path):
+    bad = tmp_path / "bad.json"
+    bad.write_text("not json")
+
+    async def go():
+        app = HowlApp(str(bad))
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            assert not isinstance(app.screen, ResultScreen)
+            assert any("Can't open bad.json" in n.message for n in app._notifications)
+    run(go())
 
 
 def test_quitting_mid_run_stops_the_child_process(tmp_path, monkeypatch):
-    src = tmp_path / "a.wav"
-    src.write_text("x")
-    monkeypatch.setattr(tui, "build_command", lambda *a, **k: [
-        sys.executable, "-c", "import time; time.sleep(60)"])
+    fake(monkeypatch, "import time; time.sleep(60)")
+    src, = touch(tmp_path, "a.wav")
     pids = []
 
     async def go():
-        app = HowlApp(str(src))
+        app = HowlApp()
         async with app.run_test() as pilot:
-            await pilot.click("#start")
+            await add(app, pilot, src)
             await pilot.pause(0.5)
-            pids.append(app._proc.pid)
+            pids.append(app.queue._proc.pid)
         # leaving the context quits the app
 
     run(go())
@@ -105,3 +255,14 @@ def test_quitting_mid_run_stops_the_child_process(tmp_path, monkeypatch):
     while time.time() < deadline and stat.exists() and stat.read_text().split()[2] not in ("Z", "X"):
         time.sleep(0.05)
     assert not stat.exists() or stat.read_text().split()[2] in ("Z", "X"), "child still running after quit"
+
+
+def test_controls_fit_an_80x24_terminal():
+    async def go():
+        app = HowlApp()
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            for wid in ("#input", "#output", "#model", "#add", "#jobs", "#log", "#cancel", "#view", "#remove"):
+                r = app.query_one(wid).region
+                assert r.height > 0 and r.bottom <= 24 and r.right <= 80, (wid, r)
+    run(go())

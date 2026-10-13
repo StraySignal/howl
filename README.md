@@ -23,7 +23,7 @@ uv run hf auth login
 ## Use
 
 ```bash
-howl                                                 # interactive TUI: pick a file + output folder, watch progress
+howl                                                 # interactive TUI: a transcription queue (add files or a folder)
 howl tui meeting.json                                # browse/edit a finished result (keys below)
 howl tui meeting.json --media ~/rec/meeting.mp4      # if the original recording isn't found automatically
 howl meeting.mp4                                     # same as `howl transcribe`; writes meeting.json/.md/.srt next to the file
@@ -70,7 +70,7 @@ Templates: `{{title}}`, `{{date}}`, `{{time}}`, `{{source}}` and `<% moment().fo
 
 ## Layout
 
-`tui.py` is a thin front-end: it runs `howl transcribe` as a subprocess and streams its output (Tab completes paths; Cancel kills the run).
+`tui.py` is a thin front-end over `jobqueue.py`: add a file or a whole folder of recordings (Tab completes paths; folders skip files that already have a result) and they are transcribed one after another, each as its own `howl transcribe` subprocess (one at a time, since transcription uses every core). Select a job to see its log, **Cancel current** to stop the running one (the queue moves on), **Remove** to drop a queued or finished one, and **View result** (or Enter on a finished row) to open it in the viewer while the rest keep running. Quitting stops the running job.
 
 Results are split into one section per sentence by default; joining sections gives one timecode per block in the md/txt/srt output. Each section keeps its sentence(s) in `parts`, so sections can later be merged into one timecoded block and split apart again. Results saved by older versions are upgraded in memory when opened; the file isn't rewritten until you edit it.
 

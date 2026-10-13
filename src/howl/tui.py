@@ -1,26 +1,28 @@
-"""Textual front-end (harness): pick a file and an output folder, run howl, watch progress.
+"""Textual front-end: a transcription queue, plus the result viewer.
 
-The TUI never imports the heavy ML stack. It launches `howl transcribe` as a subprocess and
-streams its output, so the UI stays responsive and Cancel is just a process kill.
+Add files (or a whole folder) and they are transcribed one after another. Pick any job to watch its
+log; open a finished one in the viewer while the rest keep running. The TUI never imports the heavy ML
+stack: each job is a `howl transcribe` subprocess (see jobqueue.py), so the UI stays responsive.
 """
 from __future__ import annotations
 
-import asyncio
-import os
-import re
 import sys
 from pathlib import Path
 
+from rich.text import Text
 from textual import on
 from textual.app import App, ComposeResult
-from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.containers import Horizontal, Vertical
+from textual.css.query import NoMatches
 from textual.suggester import Suggester
-from textual.widgets import Button, Footer, Header, Input, Label, RichLog, Select
+from textual.widgets import Button, DataTable, Footer, Header, Input, Label, RichLog, Select
 
+from .jobqueue import CANCELLED, DONE, FAILED, QUEUED, RUNNING, Job, JobQueue, media_files
 from .viewer import open_result
 
 MODELS = ["tiny", "base", "small", "medium", "distil-large-v3", "large-v3"]
 DEFAULT_MODEL = "small"
+STATUS_STYLE = {QUEUED: "", RUNNING: "bold yellow", DONE: "green", FAILED: "bold red", CANCELLED: "dim"}
 
 
 def build_command(src: Path, out_dir: Path | None, model: str, language: str | None) -> list[str]:
@@ -58,19 +60,25 @@ class PathSuggester(Suggester):
         return None
 
 
+def fmt_elapsed(seconds: float) -> str:
+    m, s = divmod(int(seconds), 60)
+    return f"{m}:{s:02d}"
+
+
 class HowlApp(App):
     TITLE = "howl"
-    SUB_TITLE = "transcribe with speaker recognition"
+    SUB_TITLE = "transcription queue"
     CSS = """
-    #form, #run { padding: 0 2; }
-    #run { display: none; }
-    #opts { height: auto; }
-    #opts Vertical { width: 1fr; height: auto; margin-right: 2; }
-    #buttons { height: auto; }
+    #top { height: auto; padding: 0 1; }
+    #row1, #row2, #buttons { height: auto; }
+    #row1 > Input { width: 1fr; }
+    #row2 > * { width: 1fr; }
+    #row2 > Button { width: auto; min-width: 20; }
+    #error { color: $error; height: auto; padding: 0 2; }
+    #jobs { height: 8; margin: 0 1; }
+    #log { height: 1fr; border: round $primary; margin: 0 1; }
+    #buttons { margin: 0 1; }
     #buttons Button { margin-right: 2; }
-    #error { color: $error; height: auto; }
-    #log { height: 1fr; border: round $primary; margin-top: 1; }
-    #status { margin-top: 1; }
     """
     BINDINGS = [("ctrl+q", "quit", "Quit")]
 
@@ -78,40 +86,162 @@ class HowlApp(App):
         super().__init__()
         self._initial = input_path
         self._media = media  # original recording for playback, if it isn't where the result says
-        self._proc: asyncio.subprocess.Process | None = None
-        self._result_path: Path | None = None  # set when a run reports the .json it wrote
+        # the command is looked up at call time so tests can swap build_command
+        self.queue = JobQueue(lambda j: build_command(j.src, j.out_dir, j.model, j.language),
+                              on_change=self._job_changed, on_log=self._job_log)
+        self.selected: int | None = None   # id of the job whose log is shown
+
+    # ---- layout --------------------------------------------------------------------
 
     def compose(self) -> ComposeResult:
         yield Header()
-        with VerticalScroll(id="form"):
-            yield Label("Input file (audio or video)")
-            yield Input(value=self._initial or "", placeholder="~/recordings/meeting.mp4",
-                        id="input", suggester=PathSuggester())
-            yield Label("Output folder (blank = next to the input file)")
-            yield Input(placeholder="~/transcripts", id="output", suggester=PathSuggester(dirs_only=True))
-            with Horizontal(id="opts"):
-                with Vertical():
-                    yield Label("Whisper model (bigger = slower)")
-                    yield Select([(m, m) for m in MODELS], value=DEFAULT_MODEL, allow_blank=False, id="model")
-                with Vertical():
-                    yield Label("Language (blank = auto)")
-                    yield Input(placeholder="en", id="language")
-            yield Label("", id="error")
-            with Horizontal(id="buttons"):
-                yield Button("Start", variant="primary", id="start")
-                yield Button("Quit", id="quit")
-        with Vertical(id="run"):
-            yield Label("", id="status")
-            yield RichLog(id="log", wrap=True, markup=False, highlight=False)
-            with Horizontal(id="buttons2"):
-                yield Button("Cancel", variant="error", id="cancel")
-                yield Button("View result", variant="primary", id="view", disabled=True)
-                yield Button("Transcribe another", id="again", disabled=True)
+        prefill = self._initial if self._initial and not self._initial.lower().endswith(".json") else ""
+        with Vertical(id="top"):
+            with Horizontal(id="row1"):
+                yield Input(value=prefill, placeholder="~/recordings/meeting.mp4 (or a folder of recordings)",
+                            id="input", suggester=PathSuggester())
+                yield Input(placeholder="blank = next to each recording", id="output",
+                            suggester=PathSuggester(dirs_only=True))
+            with Horizontal(id="row2"):
+                yield Select([(m, m) for m in MODELS], value=DEFAULT_MODEL, allow_blank=False, id="model")
+                yield Input(placeholder="auto-detect", id="language")
+                yield Button("Add to queue", variant="primary", id="add")
+        yield Label("", id="error")
+        yield DataTable(id="jobs", cursor_type="row", zebra_stripes=True)
+        yield RichLog(id="log", wrap=True, markup=False, highlight=False)
+        with Horizontal(id="buttons"):
+            yield Button("Cancel current", variant="error", id="cancel", disabled=True)
+            yield Button("View result", variant="primary", id="view", disabled=True)
+            yield Button("Remove", id="remove", disabled=True)
+        yield Footer()
 
     def on_mount(self) -> None:
+        for wid, title in (("input", "File or folder"), ("output", "Output folder"), ("model", "Whisper model"),
+                           ("language", "Language")):
+            self.query_one(f"#{wid}").border_title = title
+        self.query_one("#log").border_title = "Log"
+        table = self.query_one("#jobs", DataTable)
+        for key, label in (("n", "#"), ("file", "File"), ("model", "Model"), ("status", "Status"), ("time", "Time")):
+            table.add_column(label, key=key)
         self.query_one("#input", Input).focus()
+        self.set_interval(1.0, self._tick)
         if self._initial and self._initial.lower().endswith(".json"):
             self._open_result(Path(self._initial).expanduser())  # `howl tui result.json`
+
+    def on_unmount(self) -> None:
+        self.queue.stop()  # quitting mid-run must not leave a transcription running in the background
+
+    # ---- adding jobs ---------------------------------------------------------------
+
+    @on(Button.Pressed, "#add")
+    @on(Input.Submitted)
+    def _add(self) -> None:
+        raw = self.query_one("#input", Input).value.strip()
+        out_raw = self.query_one("#output", Input).value.strip()
+        err = self.query_one("#error", Label)
+        src = Path(raw).expanduser()
+        out_dir = Path(out_raw).expanduser() if out_raw else None
+        if not raw or not src.exists():
+            err.update(f"Not found: {raw or '(nothing entered)'}")
+            return
+        if out_dir and out_dir.exists() and not out_dir.is_dir():
+            err.update(f"Output path is not a folder: {out_dir}")
+            return
+        files, skipped = ([src], 0) if src.is_file() else self._folder_files(src, out_dir)
+        if not files:
+            err.update(f"No new audio or video files in {src}" + (f" ({skipped} already transcribed)" if skipped else ""))
+            return
+        err.update("")
+        model = str(self.query_one("#model", Select).value)
+        language = self.query_one("#language", Input).value.strip() or None
+        for f in files:
+            self.queue.add(f, out_dir, model, language)
+        if skipped:
+            self.notify(f"Skipped {skipped} already transcribed")
+        self.query_one("#input", Input).value = ""
+        self.queue.start()
+
+    @staticmethod
+    def _folder_files(folder: Path, out_dir: Path | None) -> tuple[list[Path], int]:
+        """Media files in a folder that don't already have a result next to them (or in the output folder)."""
+        todo, skipped = [], 0
+        for f in media_files(folder):
+            if ((out_dir or f.parent) / f"{f.stem}.json").exists():
+                skipped += 1
+            else:
+                todo.append(f)
+        return todo, skipped
+
+    # ---- queue callbacks -> table / log ----------------------------------------------
+
+    def _status_cell(self, job: Job) -> Text:
+        return Text(job.status, style=STATUS_STYLE[job.status])
+
+    def _job_changed(self, job: Job) -> None:
+        try:
+            table = self.query_one("#jobs", DataTable)
+        except NoMatches:  # the app is shutting down and the queue is cleaning up behind it
+            return
+        key = str(job.id)
+        if key not in table.rows:
+            table.add_row(str(job.id), job.src.name, job.model, self._status_cell(job), "", key=key)
+            if self.selected is None:
+                self.selected = job.id
+        else:
+            table.update_cell(key, "status", self._status_cell(job))
+            table.update_cell(key, "time", fmt_elapsed(job.elapsed) if job.started else "")
+        self._update_controls()
+
+    def _job_log(self, job: Job, line: str) -> None:
+        if job.id == self.selected:
+            try:
+                self.query_one("#log", RichLog).write(line)
+            except NoMatches:
+                pass
+
+    def _tick(self) -> None:
+        job = self.queue.current
+        if job and job.started:
+            try:
+                self.query_one("#jobs", DataTable).update_cell(str(job.id), "time", fmt_elapsed(job.elapsed))
+            except NoMatches:
+                pass
+
+    def _update_controls(self) -> None:
+        jobs = self.queue.jobs
+        counts = {s: sum(j.status == s for j in jobs) for s in (RUNNING, QUEUED, DONE, FAILED)}
+        parts = [f"{n} {s}" for s, n in counts.items() if n]
+        self.sub_title = "queue: " + ", ".join(parts) if parts else "transcription queue"
+        job = self._selected_job()
+        self.query_one("#cancel", Button).disabled = self.queue.current is None
+        self.query_one("#view", Button).disabled = not (job and job.status == DONE and job.result)
+        self.query_one("#remove", Button).disabled = job is None or job.status == RUNNING
+
+    def _selected_job(self) -> Job | None:
+        return self.queue.get(self.selected) if self.selected is not None else None
+
+    # ---- selecting, viewing, removing ----------------------------------------------
+
+    @on(DataTable.RowHighlighted, "#jobs")
+    def _highlighted(self, event: DataTable.RowHighlighted) -> None:
+        if event.row_key is None or event.row_key.value is None:
+            return
+        self.selected = int(event.row_key.value)
+        job = self._selected_job()
+        log = self.query_one("#log", RichLog)
+        log.clear()
+        if job:
+            for line in job.log:
+                log.write(line)
+            log.border_title = f"Log: {job.src.name}"
+        self._update_controls()
+
+    @on(DataTable.RowSelected, "#jobs")
+    @on(Button.Pressed, "#view")
+    def _view(self) -> None:
+        job = self._selected_job()
+        if job and job.status == DONE and job.result:
+            self._open_result(job.result)
 
     def _open_result(self, path: Path) -> None:
         try:
@@ -121,94 +251,22 @@ class HowlApp(App):
             return
         self.push_screen(screen)
 
-    # ---- form ----------------------------------------------------------------------
-
-    @on(Button.Pressed, "#quit")
-    def _quit(self) -> None:
-        self.exit()
-
-    @on(Button.Pressed, "#start")
-    @on(Input.Submitted)
-    def _start(self) -> None:
-        src = Path(self.query_one("#input", Input).value.strip()).expanduser()
-        out_raw = self.query_one("#output", Input).value.strip()
-        out_dir = Path(out_raw).expanduser() if out_raw else None
-        err = self.query_one("#error", Label)
-        if not src.is_file():
-            err.update(f"File not found: {src}")
-            return
-        if out_dir and out_dir.exists() and not out_dir.is_dir():
-            err.update(f"Output path is not a folder: {out_dir}")
-            return
-        err.update("")
-        model = str(self.query_one("#model", Select).value)
-        language = self.query_one("#language", Input).value.strip() or None
-        self.query_one("#form").display = False
-        self.query_one("#run").display = True
-        self.run_transcription(src, out_dir, model, language)
-
-    # ---- run -----------------------------------------------------------------------
-
     @on(Button.Pressed, "#cancel")
     def _cancel(self) -> None:
-        self._stop_child()
+        self.queue.cancel_current()
 
-    def _stop_child(self) -> None:
-        if self._proc and self._proc.returncode is None:
-            self._proc.terminate()
-
-    def on_unmount(self) -> None:
-        self._stop_child()  # quitting mid-run must not leave a transcription running in the background
-
-    @on(Button.Pressed, "#view")
-    def _view(self) -> None:
-        if self._result_path:
-            self._open_result(self._result_path)
-
-    @on(Button.Pressed, "#again")
-    def _again(self) -> None:
-        self.query_one("#run").display = False
-        self.query_one("#form").display = True
+    @on(Button.Pressed, "#remove")
+    def _remove(self) -> None:
+        job = self._selected_job()
+        if job is None or not self.queue.remove(job.id):
+            return
+        table = self.query_one("#jobs", DataTable)
+        table.remove_row(str(job.id))
+        self.selected = None
         self.query_one("#log", RichLog).clear()
-        self.query_one("#input", Input).value = ""
-        self.query_one("#input", Input).focus()
-
-    def run_transcription(self, src: Path, out_dir: Path | None, model: str, language: str | None) -> None:
-        self.run_worker(self._run(src, out_dir, model, language), exclusive=True)
-
-    async def _run(self, src: Path, out_dir: Path | None, model: str, language: str | None) -> None:
-        log = self.query_one("#log", RichLog)
-        status = self.query_one("#status", Label)
-        again = self.query_one("#again", Button)
-        cancel = self.query_one("#cancel", Button)
-        again.disabled, cancel.disabled = True, False
-        view = self.query_one("#view", Button)
-        view.disabled = True
-        self._result_path = None
-        status.update(f"Transcribing {src.name} with '{model}'...")
-        env = {**os.environ, "PYTHONWARNINGS": "ignore"}  # library deprecation noise
-        self._proc = await asyncio.create_subprocess_exec(
-            *build_command(src, out_dir, model, language),
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT, env=env,
-        )
-        assert self._proc.stdout
-        async for raw in self._proc.stdout:
-            line = raw.decode(errors="replace").rstrip()
-            if line:
-                log.write(line)
-                m = re.match(r"wrote (.+\.json) ", line)  # the CLI's final line names the result file
-                if m:
-                    self._result_path = Path(m.group(1))
-        code = await self._proc.wait()
-        cancel.disabled, again.disabled = True, False
-        if code == 0:
-            status.update("Done.")
-            view.disabled = self._result_path is None
-        elif code < 0:
-            status.update("Cancelled.")
-        else:
-            status.update(f"Failed (exit code {code}); see the log above.")
-        (again if view.disabled else view).focus()
+        if table.row_count:  # the highlight event picks the neighbouring row
+            table.move_cursor(row=min(table.cursor_row, table.row_count - 1))
+        self._update_controls()
 
 
 def main(input_path: str | None = None, media: str | None = None) -> int:

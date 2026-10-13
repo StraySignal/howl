@@ -4,7 +4,7 @@ import json
 import sys
 
 import pytest
-from textual.widgets import DataTable, Label, OptionList
+from textual.widgets import DataTable, Input, Label, OptionList
 
 from howl import tui
 from howl.session import Session
@@ -110,10 +110,11 @@ def test_view_button_opens_result_after_run(result_file, monkeypatch):
     media.write_text("x")
 
     async def go():
-        app = HowlApp(str(media))
+        app = HowlApp()
         async with app.run_test(size=(120, 30)) as pilot:
-            await pilot.click("#start")
-            await app.workers.wait_for_complete()
+            app.query_one("#input", Input).value = str(media)
+            await pilot.click("#add")
+            await asyncio.wait_for(app.queue._task, 20)
             await pilot.pause()
             assert not app.query_one("#view").disabled
             await pilot.click("#view")
