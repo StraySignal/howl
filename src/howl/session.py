@@ -123,6 +123,19 @@ class Session:
                       self.path.parent / name, self.path.parent.parent / name, Path.home() / name]
         return next((c for c in candidates if c and c.is_file()), None)
 
+    def locate_media(self, path: Path) -> str:
+        """Point this transcript at its original recording (when it has moved) and remember that in the result file.
+
+        This is not an undoable edit; it only records where the recording is, so playback and audio export find it.
+        """
+        path = Path(path).expanduser().resolve()
+        if not path.is_file():
+            return f"{path} isn't a file"
+        self._media_override = path
+        self.result["source_path"] = str(path)
+        self.save()
+        return f"using {path.name} for playback; remembered for this transcript"
+
     def sample_segments(self, label: str, n: int = 3, max_len: float = 8.0) -> list[tuple[float, float]]:
         """(start, duration) clips for hearing a speaker: their longest turns, in time order."""
         secs = sorted((x for x in self.sections if x["speaker"] == label),

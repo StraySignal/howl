@@ -23,8 +23,19 @@ Nothing is written until you confirm, and you see exactly what will happen first
 1. Run `howl` and open any finished result (select the job, press **Enter**), or `howl tui meeting.json`.
 2. Press **E** (export).
 3. If you have no profiles yet, choose **Create example profile**; otherwise choose **New profile** (it starts as a copy of the current one).
-4. Fill in the form. The status line at the bottom shows an **example note path** and whether your template file was found, and turns red with a plain explanation if something is invalid, so you can't save a broken profile.
+4. Fill in the form. The **vault folder, template, audio folder and note path** have a **…** button that opens the file browser, so you never need to type a path (see below). The status line at the bottom shows an **example note path** and whether your template file was found, and turns red with a plain explanation if something is invalid, so you can't save a broken profile.
 5. Give it a name (for example `meetings`) and press **Ctrl+S**.
+
+**Choosing paths with the browser.** Click **…** beside a path setting:
+
+| Setting | What **…** does |
+|---|---|
+| Vault / notes folder | Pick the folder. One under your home folder is stored as `~/…` so the profile works on any computer |
+| Template | Pick a file (`.md`, `.markdown` or `.txt`). It opens beside the current template and is stored relative to the vault, or as a full path if it's outside it |
+| Audio folder | Pick a folder inside the vault; it's stored relative to it (`.` for the vault folder itself) |
+| Note path | Pick the **folder part** of the pattern. The placeholders after it are kept: choosing `Inbox/Calls` for `Meetings/{yyyy}/{date} - {title}.md` gives `Inbox/Calls/{yyyy}/{date} - {title}.md` |
+
+The relative ones need the vault folder set first (they're relative to it), and a folder outside the vault is refused with a message. See [Transcribing many files](queue.md#browsing-for-files) for the browser's keys.
 
 The same screen has **Edit profile** and **Delete**. To save a variation, open **Edit profile**, change the name, and save: the original is kept.
 
@@ -156,6 +167,17 @@ Set `people_property = "people"` and Howl adds the **named** speakers who actual
 - leaves the note alone, with a warning, if the property is written in a form it doesn't recognise (such as an inline list `people: [a, b]`) or if the note has no front matter.
 
 Use the **Add speakers to people** checkbox in the export screen, or `--people` / `--no-people` on the command line.
+
+## Exporting automatically after transcribing
+
+You don't have to transcribe first and export later. From the command line:
+
+```bash
+howl meeting.mp4 --export-profile meetings --title "Weekly T3"
+howl mon.mp4 tue.mp4 wed.mp4 --export-profile meetings      # one note each, named from each file's name
+```
+
+Each file is exported as soon as its transcription finishes. `--export-profile` is checked **before** anything slow starts, so a typo in the profile name fails in a second. `--title` names one note, so it can only be used with a single file; with several files each note's name comes from its recording's file name (minus any date stamp; a timestamp-only name becomes "Recording"). A failed export keeps the transcript, carries on with the other files, and makes the command exit with status 1; retry that one with `howl export`. The queue screen does the same thing per file: see [Choosing an output folder and an export profile for each file](queue.md#choosing-an-output-folder-and-an-export-profile-for-each-file).
 
 ## Exporting
 

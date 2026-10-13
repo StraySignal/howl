@@ -39,7 +39,9 @@ You'll see the speakers on the left (with how long each talked and how many turn
 | **Tab** | Switch between the speaker list and the transcript |
 | **Esc** | Go back |
 
-If playing says the original recording wasn't found, tell Howl where it is: `howl tui meeting.json --media ~/recordings/meeting.mp4`.
+If the original recording has moved, pressing **p** opens the file browser so you can pick it; Howl plays it and **remembers the choice** in the transcript. **L** re-points it at a different file at any time. (`howl tui meeting.json --media PATH` still works.)
+
+To open a transcript you made earlier, click **Open result…** on the queue screen.
 
 ## 3. Name the speakers
 
