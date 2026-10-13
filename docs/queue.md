@@ -32,6 +32,31 @@ Whisper model           Language
 - **Output folder**: leave blank to put each result next to its recording, or choose a folder (the same suggestions apply; the folder is created if needed).
 - **Whisper model** and **Language** apply to the recordings you add *at that moment*. You can add one batch with `small` and the next with `medium`; each job remembers its own.
 
+### Browsing for files
+
+Click **…** next to **File or folder** to browse instead of typing. It's a three-column browser:
+
+```
+┌ parent folder ┐┌ where you are ──────┐┌ the highlighted folder ┐
+│ Desktop/      ││ client-a/           ││ week1/                 │
+│ Documents/    ││ client-b/           ││ week2/                 │
+│ recordings/ ◀ ││ ▶ interviews/       ││ intro.mp4              │
+│ Videos/       ││ standup.mp4         ││ outro.mp4              │
+└───────────────┘└─────────────────────┘└────────────────────────┘
+```
+
+- **Left column:** the folder one level up, with the folder you're in highlighted.
+- **Middle column:** where you are now. **↑ ↓** move through it.
+- **Right column:** a preview of whatever is highlighted: a folder's contents, or a file's size and date.
+- **→** goes into the highlighted folder. **←** goes up a level (and highlights the folder you came from).
+- **Enter** selects the highlighted item. A **folder** stands for the recordings inside it.
+- **Space** marks the highlighted item and moves down, so you can tick several files (or folders) and then press Enter to queue them all. **a** marks every recording in the folder you're in (press again to unmark).
+- **.** shows or hides hidden folders; **~** jumps to your home folder; **Esc** cancels.
+
+The browser opens where the box points (or your home folder), and only shows folders and audio/video files. Everything you choose is queued with the model, language and output folder currently shown on the form.
+
+The **…** next to **Output folder** opens the same browser showing only folders: **Enter** picks the highlighted folder, or **c** picks the folder you're standing in (handy in a brand-new empty folder).
+
 ### Watching and managing jobs
 
 | Status | Meaning |
