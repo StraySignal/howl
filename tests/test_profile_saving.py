@@ -71,3 +71,28 @@ def test_delete_profile(cfg):
     assert delete_profile("other", cfg) and list(load_profiles(cfg)) == ["meetings"]
     assert "# my export profiles" in cfg.read_text() and delete_profile("other", cfg) is False
     assert delete_profile("x", cfg.parent / "missing.toml") is False
+
+
+def test_unknown_settings_are_reported_and_only_removed_when_asked(tmp_path):
+    from howl.profiles import unknown_settings
+    p = tmp_path / "profiles.toml"
+    p.write_text('[profiles.x]\nroot = "/v"\ncolour = "red"\nmode = "sideways"\n')
+    assert unknown_settings("x", p) == ["colour"] and unknown_settings("nope", p) == []
+    save_profile("x", {"root": "/v", "mode": "auto"}, p)                 # an ordinary save leaves them alone
+    assert "colour" in p.read_text()
+    save_profile("x", {"root": "/v", "mode": "auto"}, p, prune_unknown=True)
+    text = p.read_text()
+    assert "colour" not in text and 'mode = "auto"' in text and load_profiles(p)["x"].mode == "auto"
+
+
+def test_the_lenient_loader_reports_each_problem_without_hiding_the_good_profiles(tmp_path):
+    from howl.profiles import load_profiles_lenient
+    p = tmp_path / "profiles.toml"
+    p.write_text('[profiles.good]\nroot = "/v"\n[profiles.badmode]\nroot = "/v"\nmode = "sideways"\n[profiles.noroot]\nnote_path = "a.md"\n[profiles.typo]\nroot = "/v"\ncolour = 1\n')
+    good, bad = load_profiles_lenient(p)
+    assert list(good) == ["good"] and sorted(bad) == ["badmode", "noroot", "typo"]
+    assert "mode must be one of" in bad["badmode"] and "'root' is required" in bad["noroot"] and "unknown setting" in bad["typo"]
+    assert load_profiles_lenient(tmp_path / "missing.toml") == ({}, {})
+    p.write_text("[profiles.x\n")
+    with pytest.raises(ProfileError, match="not valid TOML"):
+        load_profiles_lenient(p)

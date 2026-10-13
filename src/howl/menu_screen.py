@@ -31,6 +31,8 @@ ITEMS = [
     MenuItem("q", "Transcribe many", "a batch, per-file folders and profiles", "queue"),
     MenuItem("p", "Past transcripts", "reopen, edit, name speakers, export", "history"),
     MenuItem("o", "Open a transcript…", "pick one from disk to edit or export", "open"),
+    MenuItem("e", "Export profiles", "edit, copy or delete the ones you have", "profiles"),
+    MenuItem("n", "New export profile", "set up a new destination in your notes", "newprofile"),
     MenuItem("?", "Help", "keys, and where the documentation is", "help"),
     MenuItem("x", "Quit", "", "quit"),
 ]
@@ -130,6 +132,14 @@ class MenuScreen(Screen):
     def go_history(self) -> None:
         from .history_screen import HistoryScreen
         self.app.push_screen(HistoryScreen())
+
+    def go_profiles(self) -> None:
+        from .profiles_screen import ProfilesScreen
+        self.app.push_screen(ProfilesScreen())
+
+    def go_newprofile(self) -> None:
+        from .profile_editor import ProfileEditor
+        self.app.push_screen(ProfileEditor(None), lambda saved: saved and self.notify(f"Saved the profile '{saved}'."))
 
     def go_open(self) -> None:
         self.app.push_screen(BrowserScreen(Path.home(), "files", frozenset({".json"}), "Open a transcript (.json)"),

@@ -62,7 +62,17 @@ Run `howl COMMAND --help` for the full option list.
 | **↑** / **↓**, **Enter** | Move, choose |
 | **x** or **Ctrl+Q** | Quit (asks first if a transcription is running) |
 
-The lettered items: **t** Transcribe a recording, **q** Transcribe many, **p** Past transcripts, **o** Open a transcript, **?** Help.
+The lettered items: **t** Transcribe a recording, **q** Transcribe many, **p** Past transcripts, **o** Open a transcript, **e** Export profiles, **n** New export profile, **?** Help.
+
+### Export profiles
+
+| Key | Action |
+|---|---|
+| **Enter**, **e** | Edit |
+| **n** | New profile |
+| **c** | Copy under a new name |
+| **d** | Delete (asks first) |
+| **Esc** | Back |
 
 ### Past transcripts
 

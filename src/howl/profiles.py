@@ -115,6 +115,29 @@ def load_profiles(path: Path | None = None) -> dict[str, Profile]:
     return {name: _from_table(name, table) for name, table in data.get("profiles", {}).items()}
 
 
+def load_profiles_lenient(path: Path | None = None) -> tuple[dict[str, Profile], dict[str, str]]:
+    """Like load_profiles, but one bad profile doesn't hide the rest: returns (valid profiles, {name: problem}).
+
+    Used by the profile list screen, which has to show a broken profile precisely so it can be fixed. A file that isn't
+    valid TOML at all still raises ProfileError, since there's nothing to list.
+    """
+    path = path or profiles_path()
+    if not path.exists():
+        return {}, {}
+    try:
+        tables = tomllib.loads(path.read_text()).get("profiles", {})
+    except tomllib.TOMLDecodeError as e:
+        raise ProfileError(f"{path}: not valid TOML: {e}") from None
+    good: dict[str, Profile] = {}
+    bad: dict[str, str] = {}
+    for name, table in tables.items():
+        try:
+            good[name] = _from_table(name, table)
+        except (ProfileError, TypeError) as e:
+            bad[name] = str(e)
+    return good, bad
+
+
 def get_profile(name: str, path: Path | None = None) -> Profile:
     profiles = load_profiles(path)
     if name not in profiles:
@@ -177,11 +200,19 @@ def build_profile(name: str, values: dict) -> Profile:
     return _from_table(name.strip() or "unnamed", {k: v for k, v in values.items() if not (k in ("template", "heading") and not v)})
 
 
-def save_profile(name: str, values: dict, path: Path | None = None) -> Path:
+def unknown_settings(name: str, path: Path | None = None) -> list[str]:
+    """Settings written in a profile that Howl doesn't know (typos, or from a newer version)."""
+    known = {f.name for f in fields(Profile)} - {"name"}
+    return sorted(set(raw_profile(name, path)) - known)
+
+
+def save_profile(name: str, values: dict, path: Path | None = None, prune_unknown: bool = False) -> Path:
     """Create or update `[profiles.<name>]`, writing only what changed. Validates first; backs up to .bak.
 
     `values` holds raw settings. Optional text settings (template, heading) that are None or blank are removed.
     Settings equal to what the profile already has, or to the default for a new profile, aren't written.
+    With `prune_unknown`, settings Howl doesn't recognise are removed from the profile's table (the editor does this,
+    since its form can't show them and they would stop the profile from loading).
     """
     path = path or profiles_path()
     name = name.strip()
@@ -207,6 +238,10 @@ def save_profile(name: str, values: dict, path: Path | None = None) -> Path:
             table[key] = value
     for key in ("template", "heading"):                         # blanked optional settings are removed
         if key not in clean and key in table:
+            del table[key]
+    if prune_unknown:
+        known = {f.name for f in fields(Profile)} - {"name"}
+        for key in [k for k in table if k not in known]:
             del table[key]
     if path.exists():
         shutil.copy2(path, path.with_name(path.name + ".bak"))
