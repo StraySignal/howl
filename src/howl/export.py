@@ -272,3 +272,27 @@ def execute(plan: ExportPlan) -> list[str]:
         msgs.append(f"{'replaced the earlier transcript in' if plan.action == 'replace' else 'added transcript to'} "
                     f"{plan.note} (backup: {saved})")
     return msgs
+
+
+_LEADING_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}(?:[ T_-]+\d{2}[-.:]\d{2}(?:[-.:]\d{2})?)?[\s_-]*")
+
+
+def default_title(recording: Path, fallback: str = "Recording") -> str:
+    """A starting meeting name from a recording's file name, minus a leading date/time stamp.
+
+    "2026-09-23 10-00-34.mp4" -> "Recording" (nothing left); "2026-09-23 Weekly T3.mp4" -> "Weekly T3".
+    """
+    name = _LEADING_DATE.sub("", recording.stem).replace("_", " ")
+    return " ".join(name.split()) or fallback
+
+
+def export_result(result_path: Path, profile_name: str, title: str, media: Path | None = None) -> list[str]:
+    """Export a finished result with a named profile (no UI). Returns status lines, warnings first.
+
+    Raises ProfileError / ExportError / OSError / ValueError on problems; the caller reports them.
+    """
+    from .profiles import get_profile
+
+    session = Session(result_path, media)
+    plan = plan_export(session, get_profile(profile_name), title)
+    return [f"warning: {w}" for w in plan.warnings] + execute(plan)

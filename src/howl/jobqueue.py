@@ -11,7 +11,7 @@ import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
+from typing import Awaitable, Callable
 
 MEDIA_EXTENSIONS = frozenset({".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v", ".m4a", ".mp3", ".wav", ".flac", ".ogg", ".opus", ".aac"})
 _WROTE = re.compile(r"wrote (.+\.json) ")  # the CLI's final line names the result file
@@ -32,6 +32,9 @@ class Job:
     log: list[str] = field(default_factory=list)
     started: float | None = None
     finished: float | None = None
+    profile: str | None = None        # export profile to apply automatically when the transcription finishes
+    title: str | None = None          # meeting name for that export
+    export: str = ""                  # "" (none requested) | running | done | failed
 
     @property
     def elapsed(self) -> float:
@@ -48,8 +51,10 @@ def media_files(folder: Path) -> list[Path]:
 
 class JobQueue:
     def __init__(self, command: Callable[[Job], list[str]],
-                 on_change: Callable[[Job], None] | None = None, on_log: Callable[[Job, str], None] | None = None):
+                 on_change: Callable[[Job], None] | None = None, on_log: Callable[[Job, str], None] | None = None,
+                 after: Callable[[Job], Awaitable[None]] | None = None):
         self.command = command
+        self.after = after   # awaited after each job that finished successfully (e.g. to export it)
         self.on_change = on_change or (lambda job: None)
         self.on_log = on_log or (lambda job, line: None)
         self.jobs: list[Job] = []
@@ -60,8 +65,9 @@ class JobQueue:
 
     # ---- the list ------------------------------------------------------------------
 
-    def add(self, src: Path, out_dir: Path | None, model: str, language: str | None) -> Job:
-        job = Job(self._next_id, Path(src), out_dir, model, language)
+    def add(self, src: Path, out_dir: Path | None, model: str, language: str | None,
+            profile: str | None = None, title: str | None = None) -> Job:
+        job = Job(self._next_id, Path(src), out_dir, model, language, profile=profile, title=title)
         self._next_id += 1
         self.jobs.append(job)
         self.on_change(job)
@@ -131,3 +137,8 @@ class JobQueue:
         finally:
             job.finished, self.current, self._proc = time.monotonic(), None, None
             self.on_change(job)
+        if job.status == DONE and self.after is not None:
+            try:
+                await self.after(job)
+            except Exception as e:  # noqa: BLE001  (a failing follow-up must never stop the queue)
+                job.log.append(f"follow-up failed: {type(e).__name__}: {e}")

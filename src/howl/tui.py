@@ -17,6 +17,7 @@ from textual.css.query import NoMatches
 from textual.suggester import Suggester
 from textual.widgets import Button, DataTable, Footer, Header, Input, Label, RichLog, Select
 
+from .batch import BatchItem, BatchScreen
 from .browser import BrowserScreen
 from .jobqueue import CANCELLED, DONE, FAILED, MEDIA_EXTENSIONS, QUEUED, RUNNING, Job, JobQueue, media_files
 from .viewer import open_result
@@ -32,6 +33,7 @@ def default_model() -> str:
     except Exception:  # noqa: BLE001  (a broken config must not stop the UI from opening)
         return "small"
 STATUS_STYLE = {QUEUED: "", RUNNING: "bold yellow", DONE: "green", FAILED: "bold red", CANCELLED: "dim"}
+EXPORT_STYLE = {"": "dim", "running": "bold yellow", "done": "green", "failed": "bold red"}
 
 
 def build_command(src: Path, out_dir: Path | None, model: str, language: str | None) -> list[str]:
@@ -98,7 +100,7 @@ class HowlApp(App):
         self._media = media  # original recording for playback, if it isn't where the result says
         # the command is looked up at call time so tests can swap build_command
         self.queue = JobQueue(lambda j: build_command(j.src, j.out_dir, j.model, j.language),
-                              on_change=self._job_changed, on_log=self._job_log)
+                              on_change=self._job_changed, on_log=self._job_log, after=self._after_job)
         self.selected: int | None = None   # id of the job whose log is shown
 
     # ---- layout --------------------------------------------------------------------
@@ -134,7 +136,8 @@ class HowlApp(App):
             self.query_one(f"#{wid}").border_title = title
         self.query_one("#log").border_title = "Log"
         table = self.query_one("#jobs", DataTable)
-        for key, label in (("n", "#"), ("file", "File"), ("model", "Model"), ("status", "Status"), ("time", "Time")):
+        for key, label in (("n", "#"), ("file", "File"), ("model", "Model"), ("status", "Status"), ("export", "Export"),
+                           ("time", "Time")):
             table.add_column(label, key=key)
         self.query_one("#input", Input).focus()
         self.set_interval(1.0, self._tick)
@@ -144,11 +147,27 @@ class HowlApp(App):
     def on_unmount(self) -> None:
         self.queue.stop()  # quitting mid-run must not leave a transcription running in the background
 
+    def _from_main(self, event) -> bool:
+        """Did this event come from a widget on the queue screen itself?
+
+        Messages from dialogs and other screens (a Cancel button, Enter in a text box) bubble up to the app too, and some of
+        their widgets share ids with ours. So check the source widget, not which screen is showing: a button that closes its
+        own screen has already left the stack by the time its message arrives here."""
+        widget = getattr(event, "control", None)
+        if widget is None or widget.id is None:
+            return False
+        try:
+            return self.screen_stack[0].query_one(f"#{widget.id}") is widget
+        except NoMatches:
+            return False
+
     # ---- adding jobs ---------------------------------------------------------------
 
     @on(Button.Pressed, "#add")
-    @on(Input.Submitted)
-    def _add(self) -> None:
+    @on(Input.Submitted, "#input, #output, #language")
+    def _add(self, event) -> None:
+        if not self._from_main(event):
+            return
         raw = self.query_one("#input", Input).value.strip()
         out_raw = self.query_one("#output", Input).value.strip()
         err = self.query_one("#error", Label)
@@ -181,11 +200,15 @@ class HowlApp(App):
         return Path(raw).expanduser() if raw else Path.home()
 
     @on(Button.Pressed, "#browse-in")
-    def _browse_in(self) -> None:
+    def _browse_in(self, event) -> None:
+        if not self._from_main(event):
+            return
         self.push_screen(BrowserScreen(self._browse_start("#input"), "files", MEDIA_EXTENSIONS, "Choose recordings"), self._picked_inputs)
 
     @on(Button.Pressed, "#browse-out")
-    def _browse_out(self) -> None:
+    def _browse_out(self, event) -> None:
+        if not self._from_main(event):
+            return
         self.push_screen(BrowserScreen(self._browse_start("#output"), "dir", None, "Choose an output folder"), self._picked_output)
 
     def _picked_output(self, picked: list[Path] | None) -> None:
@@ -193,7 +216,7 @@ class HowlApp(App):
             self.query_one("#output", Input).value = str(picked[0])
 
     def _picked_inputs(self, picked: list[Path] | None) -> None:
-        """Queue whatever was chosen: files as they are, folders expanded to the recordings inside them."""
+        """Expand what was chosen (folders become the recordings inside them), then review it on the batch screen."""
         if not picked:
             return
         out_raw = self.query_one("#output", Input).value.strip()
@@ -212,10 +235,25 @@ class HowlApp(App):
             self.query_one("#error", Label).update("Nothing new to add from that selection")
             return
         self.query_one("#error", Label).update("")
+        self.push_screen(BatchScreen(files, out_dir, self._profile_names()), self._batch_done)
+
+    def _profile_names(self) -> list[str]:
+        try:
+            from .profiles import load_profiles
+            return list(load_profiles())
+        except Exception:  # noqa: BLE001  (a broken profiles file must not stop recordings being queued)
+            return []
+
+    def _batch_done(self, items: list[BatchItem] | None) -> None:
+        if not items:
+            return
         model = str(self.query_one("#model", Select).value)
         language = self.query_one("#language", Input).value.strip() or None
-        for f in files:
-            self.queue.add(f, out_dir, model, language)
+        for it in items:
+            self.queue.add(it.path, it.out_dir, model, language, it.profile, it.title if it.profile else None)
+        exporting = sum(1 for it in items if it.profile)
+        if exporting:
+            self.notify(f"{len(items)} queued; {exporting} will be exported to notes when transcribed")
         self.queue.start()
 
     @staticmethod
@@ -234,6 +272,34 @@ class HowlApp(App):
     def _status_cell(self, job: Job) -> Text:
         return Text(job.status, style=STATUS_STYLE[job.status])
 
+    @staticmethod
+    def _export_cell(job: Job) -> Text:
+        if not job.profile:
+            return Text("")
+        label = {"": f"→ {job.profile}", "running": "exporting…", "done": "exported", "failed": "export failed"}[job.export]
+        return Text(label, style=EXPORT_STYLE[job.export])
+
+    async def _after_job(self, job: Job) -> None:
+        """When a job with a profile finishes transcribing, export it into the notes (in a thread: audio extraction)."""
+        if not job.profile or not job.result:
+            return
+        from .export import ExportError, export_result
+        from .profiles import ProfileError
+        import asyncio
+        job.export = "running"
+        self._job_changed(job)
+        try:
+            lines = await asyncio.to_thread(export_result, job.result, job.profile, job.title or "Recording", job.src)
+        except (ExportError, ProfileError, OSError, ValueError) as e:
+            job.export = "failed"
+            lines = [f"export failed: {e}"]
+        else:
+            job.export = "done"
+        for line in lines:
+            job.log.append(line)
+            self._job_log(job, line)
+        self._job_changed(job)
+
     def _job_changed(self, job: Job) -> None:
         try:
             table = self.query_one("#jobs", DataTable)
@@ -241,11 +307,12 @@ class HowlApp(App):
             return
         key = str(job.id)
         if key not in table.rows:
-            table.add_row(str(job.id), job.src.name, job.model, self._status_cell(job), "", key=key)
+            table.add_row(str(job.id), job.src.name, job.model, self._status_cell(job), self._export_cell(job), "", key=key)
             if self.selected is None:
                 self.selected = job.id
         else:
             table.update_cell(key, "status", self._status_cell(job))
+            table.update_cell(key, "export", self._export_cell(job))
             table.update_cell(key, "time", fmt_elapsed(job.elapsed) if job.started else "")
         self._update_controls()
 
@@ -295,7 +362,9 @@ class HowlApp(App):
 
     @on(DataTable.RowSelected, "#jobs")
     @on(Button.Pressed, "#view")
-    def _view(self) -> None:
+    def _view(self, event) -> None:
+        if not self._from_main(event):
+            return
         job = self._selected_job()
         if job and job.status == DONE and job.result:
             self._open_result(job.result)
@@ -309,11 +378,15 @@ class HowlApp(App):
         self.push_screen(screen)
 
     @on(Button.Pressed, "#cancel")
-    def _cancel(self) -> None:
+    def _cancel(self, event) -> None:
+        if not self._from_main(event):
+            return
         self.queue.cancel_current()
 
     @on(Button.Pressed, "#remove")
-    def _remove(self) -> None:
+    def _remove(self, event) -> None:
+        if not self._from_main(event):
+            return
         job = self._selected_job()
         if job is None or not self.queue.remove(job.id):
             return

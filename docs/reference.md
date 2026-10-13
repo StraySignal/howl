@@ -76,6 +76,20 @@ Run `howl COMMAND --help` for the full option list.
 | **~** | Jump to your home folder |
 | **Esc** | Cancel |
 
+### Batch review screen (after choosing files with **…**)
+
+| Key | Action |
+|---|---|
+| **o** / **O** | Output folder for this file / for all |
+| **p** / **P** | Export profile for this file / for all |
+| **t** | Meeting name for this file |
+| **d** | Same output and profile as the file above |
+| **D** | Fill down: copy this row's settings to every row below |
+| **r** | Reset this row |
+| **x** | Remove this file from the batch |
+| **Enter** or **Ctrl+S** | Add to the queue |
+| **Esc** | Back without queuing |
+
 ### Viewer (`howl tui RESULT.json`)
 
 | Key | Action |
