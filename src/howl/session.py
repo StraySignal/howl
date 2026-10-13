@@ -355,3 +355,24 @@ class Session:
         self._undo.append(self._snapshot(snap["desc"]))
         self._restore(snap)
         return f"redid: {snap['desc']}"
+
+    @_undoable("tidy sections")
+    def tidy(self, max_words: int = 80, max_gap: float = 2.0) -> str:
+        """Join runs of consecutive same-speaker sections into blocks.
+
+        A block ends at a speaker change, a pause longer than `max_gap` seconds, or when it would exceed
+        `max_words` words, so a long monologue still comes out as several blocks.
+        """
+        before, out = len(self.sections), []
+        for sec in self.sections:
+            prev = out[-1] if out else None
+            if (prev and prev["speaker"] == sec["speaker"] and sec["start"] - prev["end"] <= max_gap
+                    and len(prev["text"].split()) + len(sec["text"].split()) <= max_words):
+                out[-1] = join_sections(prev, sec)
+            else:
+                out.append(sec)
+        if len(out) == before:
+            return "nothing to tidy"
+        self.result["utterances"] = out
+        self.save()
+        return f"tidied: {before} -> {len(out)} sections"

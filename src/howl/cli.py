@@ -2,13 +2,14 @@
 
   howl                               open the interactive TUI
   howl tui [FILE]                    same; FILE pre-fills the form, or opens a result .json
-                                     (p play, n name, a accept, m merge, e edit, g reassign, j/J join, u split, E export)
+                                     (p play, n name, a accept, m merge, e edit, g reassign, j/J join, T tidy, u split, E export)
   howl FILE...                       shorthand for `howl transcribe FILE...`
   howl transcribe FILE...            transcribe + diarize + auto-label known speakers
   howl show RESULT.json              who is who (talk time + sample lines)
   howl name RESULT.json LABEL NAME   name a speaker; enrolls their voice for next time
   howl export RESULT.json -p PROFILE -t TITLE   write the transcript into a note (see README: profiles)
   howl profile [list|show NAME|init]   manage export profiles
+  howl tidy RESULT.json              join consecutive same-speaker sentences into blocks
   howl merge RESULT.json SRC DST     fold speaker SRC into DST (same person split in two)
   howl relabel RESULT.json...        re-run library matching (after enrolling new people)
   howl speakers [list|remove NAME]   manage the speaker library
@@ -173,6 +174,12 @@ def cmd_export(args) -> int:
     return 0
 
 
+def cmd_tidy(args) -> int:
+    session = open_session(args.result)
+    log(session.tidy(args.max_words, args.max_gap))
+    return 0
+
+
 def cmd_relabel(args) -> int:
     for p in args.results:
         log(f"{p}: {open_session(p).rematch(args.threshold)}")
@@ -243,6 +250,12 @@ def main(argv: list[str] | None = None) -> int:
     pr.add_argument("action", nargs="?", default="list", choices=["list", "show", "init"])
     pr.add_argument("name", nargs="?")
     pr.set_defaults(func=cmd_profile)
+
+    td = sub.add_parser("tidy", help="join consecutive same-speaker sentences into blocks")
+    td.add_argument("result")
+    td.add_argument("--max-words", type=int, default=80, help="most words in one block (default 80)")
+    td.add_argument("--max-gap", type=float, default=2.0, help="longest pause inside a block, in seconds (default 2)")
+    td.set_defaults(func=cmd_tidy)
 
     mg = sub.add_parser("merge", help="merge one speaker into another")
     mg.add_argument("result")

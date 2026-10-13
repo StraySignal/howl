@@ -37,6 +37,7 @@ class ResultScreen(Screen):
         Binding("j", "join", "Join next"),
         Binding("J", "join_turn", "Join turn"),
         Binding("u", "split", "Split"),
+        Binding("T", "tidy", "Tidy"),
         Binding("r", "rematch", "Re-match"),
         Binding("ctrl+z", "undo", "Undo"),
         Binding("ctrl+y", "redo", "Redo"),
@@ -286,6 +287,21 @@ class ResultScreen(Screen):
 
     def action_split(self) -> None:
         self._join(self.session.split)
+
+    def action_tidy(self) -> None:
+        """Join every speaker's consecutive sections into blocks of up to N words (asks for N)."""
+        def done(raw: str | None) -> None:
+            if raw is None:
+                return
+            if not raw.strip().isdigit() or int(raw) < 1:
+                self.notify("Enter a whole number of words, e.g. 80", severity="error")
+                return
+            idx = self.highlighted_section()
+            self.notify(self.session.tidy(max_words=int(raw)))
+            self.refresh_all(min(idx or 0, len(self.session.sections) - 1))
+
+        self.app.push_screen(InputModal("Join same-speaker sentences into blocks of up to how many words?", "80",
+                                        hint="Pauses over 2 seconds still start a new block. Ctrl+Z undoes it."), done)
 
     def _history(self, method) -> None:
         idx = self.highlighted_section()
