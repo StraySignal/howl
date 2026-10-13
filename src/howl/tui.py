@@ -21,7 +21,15 @@ from .jobqueue import CANCELLED, DONE, FAILED, QUEUED, RUNNING, Job, JobQueue, m
 from .viewer import open_result
 
 MODELS = ["tiny", "base", "small", "medium", "distil-large-v3", "large-v3"]
-DEFAULT_MODEL = "small"
+
+
+def default_model() -> str:
+    """The model from the user's settings (howl config), else small."""
+    try:
+        from .config import effective
+        return effective()["model"]
+    except Exception:  # noqa: BLE001  (a broken config must not stop the UI from opening)
+        return "small"
 STATUS_STYLE = {QUEUED: "", RUNNING: "bold yellow", DONE: "green", FAILED: "bold red", CANCELLED: "dim"}
 
 
@@ -103,7 +111,8 @@ class HowlApp(App):
                 yield Input(placeholder="blank = next to each recording", id="output",
                             suggester=PathSuggester(dirs_only=True))
             with Horizontal(id="row2"):
-                yield Select([(m, m) for m in MODELS], value=DEFAULT_MODEL, allow_blank=False, id="model")
+                model = default_model()
+                yield Select([(m, m) for m in dict.fromkeys([*MODELS, model])], value=model, allow_blank=False, id="model")
                 yield Input(placeholder="auto-detect", id="language")
                 yield Button("Add to queue", variant="primary", id="add")
         yield Label("", id="error")

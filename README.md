@@ -40,6 +40,18 @@ Next recording, enrolled people are labelled automatically. Names you set by han
 
 Library: `~/.local/share/howl/speakers.json` (embeddings only, no audio). The result `.json` is the source of truth; md/srt/txt are re-rendered from it.
 
+## Hardware, GPU and model choice
+
+```bash
+howl doctor            # what this machine has, what Howl recommends, and whether this install matches it
+howl config show       # the defaults in force (model, device, compute type)
+howl config set model large-v3
+```
+
+`howl doctor` detects the CPU, RAM and any NVIDIA GPU (via `nvidia-smi`: name, memory, driver, compute capability) and recommends a device, Whisper model and numeric precision: for example an RTX 3080 (10 GB) gets `large-v3` in float16 on the GPU, a 6 GB card gets `large-v3` in int8_float16, and a CPU-only laptop gets `small` or smaller depending on cores and RAM. AMD GPUs and macOS use the CPU. It then checks the install against that: ffmpeg/ffplay, whether PyTorch can actually see the GPU, the Hugging Face login and access to the gated pyannote models (and which models are already downloaded), each problem with the exact fix command. It changes nothing.
+
+Settings live in `~/.config/howl/config.toml`; `--model`, `--device` and `--compute-type` on `howl transcribe` override them. `device = "auto"` (the default) uses the GPU when this install of PyTorch can see one, else the CPU. If the GPU path fails for any reason (missing CUDA libraries, out of memory) the transcription is reported and rerun on the CPU rather than crashing.
+
 ## Export to notes (Obsidian or any markdown folder)
 
 An export *profile* says where a transcript goes and how it's written. Create the example, then edit it:
