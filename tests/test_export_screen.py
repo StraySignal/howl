@@ -261,3 +261,19 @@ def test_profiles_file_with_content_but_no_profiles_explains_itself(vault):
         assert "has no [profiles.NAME] tables" in str(screen.query_one("#msg", Static).render())
         assert not screen.query("#init")
     drive(js, steps)
+
+
+def test_people_checkbox_adds_named_speakers_to_the_plan(vault):
+    root, js = vault
+
+    async def steps(app, screen, pilot):
+        screen.query_one("#title", Input).value = "T"
+        await settle(pilot)
+        box = screen.query_one("#people", Checkbox)
+        assert box.value is False and screen.plan.people_added == []        # profile has no people_property
+        box.value = True
+        await settle(pilot)
+        assert screen.plan.people_added == ["[[Alice]]"]
+        assert "People" in preview_text(screen) and "+ [[Alice]]" in preview_text(screen)
+        assert 'people:\n  - "[[Alice]]"' in screen.plan.text
+    drive(js, steps)

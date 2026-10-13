@@ -82,6 +82,7 @@ class ExportScreen(Screen):
                          value="end", allow_blank=False, id="placement")
         with Horizontal(id="row3"):
             yield Checkbox("Extract + embed audio", value=True, id="audio")
+            yield Checkbox("Add speakers to people", value=False, id="people")
             yield Select([("embed before transcript", "before"), ("embed after transcript", "after")],
                          value="before", allow_blank=False, id="position")
         with VerticalScroll(id="preview-box"):
@@ -114,6 +115,7 @@ class ExportScreen(Screen):
         self._quiet = True
         self.query_one("#placement", Select).value = p.placement
         self.query_one("#audio", Checkbox).value = p.audio
+        self.query_one("#people", Checkbox).value = bool(p.people_property)
         self.query_one("#position", Select).value = p.audio_position
         self.query_one("#title", Input).suggester = SuggestFromList(known_titles(p), case_sensitive=False)
         self._quiet = False
@@ -160,7 +162,8 @@ class ExportScreen(Screen):
                     self.session, profile, title, when,
                     heading="" if heading == END_OF_NOTE else heading,   # "" = explicitly no heading
                     placement=str(self.query_one("#placement", Select).value),
-                    audio=self.query_one("#audio", Checkbox).value)
+                    audio=self.query_one("#audio", Checkbox).value,
+                    people=self.query_one("#people", Checkbox).value)
             except (ExportError, ProfileError, KeyError, ValueError) as e:
                 self.error = str(e)
         self.query_one("#preview", Static).update(self.render_plan())
@@ -184,6 +187,9 @@ class ExportScreen(Screen):
             where = f"{p.placement} of {p.heading!r}" if p.heading else "end of the note"
             out.append("Placement\n", style="bold")
             out.append(f"  {where}\n")
+        if p.people_added:
+            out.append("People\n", style="bold")
+            out.append(f"  + {', '.join(p.people_added)}\n")
         for w in p.warnings:
             out.append(f"! {w}\n", style="yellow")
         out.append("\nBlock\n", style="bold")
@@ -210,6 +216,7 @@ class ExportScreen(Screen):
     @on(Select.Changed, "#placement")
     @on(Select.Changed, "#position")
     @on(Checkbox.Changed, "#audio")
+    @on(Checkbox.Changed, "#people")
     def _option_changed(self) -> None:
         if not self._quiet:
             self.refresh_preview()

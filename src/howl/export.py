@@ -133,15 +133,26 @@ class ExportPlan:
     heading: str | None = None
     placement: str = "end"
     warnings: list[str] = field(default_factory=list)
+    people_added: list[str] = field(default_factory=list)   # entries added to the people list (empty if none)
 
     @property
     def audio_exists(self) -> bool:
         return bool(self.audio_dst and self.audio_dst.exists())
 
 
+def speaker_names(session: Session) -> list[str]:
+    """Names of the named speakers who actually speak, in order of first appearance."""
+    out: list[str] = []
+    for sec in session.sections:
+        name = (session.speakers.get(sec["speaker"]) or {}).get("name")
+        if name and name not in out:
+            out.append(name)
+    return out
+
+
 def plan_export(session: Session, profile: Profile, title: str, when: datetime | None = None, *,
                 note: Path | None = None, heading: str | None = None, placement: str | None = None,
-                audio: bool | None = None) -> ExportPlan:
+                audio: bool | None = None, people: bool | None = None) -> ExportPlan:
     """Work out what an export would do. Reads the template / existing note; writes nothing."""
     when = when or recording_time(session)
     heading = (heading if heading is not None else profile.heading) or None   # "" means: no heading, end of note
@@ -198,8 +209,20 @@ def plan_export(session: Session, profile: Profile, title: str, when: datetime |
     except notes.HeadingNotFound as e:
         raise ExportError(str(e)) from None
 
+    people_added: list[str] = []
+    want_people = bool(profile.people_property) if people is None else people
+    if want_people:
+        names = speaker_names(session)
+        if names:
+            text, people_added, problem = notes.add_to_list_property(
+                text, profile.people_property or "people", [profile.people_link.format(name=n) for n in names])
+            if problem:
+                warnings.append(f"people not added: {problem}")
+        else:
+            warnings.append("people not added: no speakers have names yet")
+
     return ExportPlan(profile, title, when, note_path, action, text, block, audio_src, audio_dst,
-                      heading, placement, warnings)
+                      heading, placement, warnings, people_added)
 
 
 def extract_audio(src: Path, dst: Path, fmt: str, bitrate: str) -> None:

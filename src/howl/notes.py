@@ -144,3 +144,59 @@ def apply_placeholders(text: str, values: dict[str, str], when: datetime) -> tup
     for key, val in values.items():
         text = text.replace("{{" + key + "}}", val)
     return text, "<%" in text
+
+
+# ---- front matter lists (people: ["[[Name]]"]) --------------------------------------
+
+_ITEM = re.compile(r"^(\s+)-\s+([\"']?)(.*?)\2\s*$")
+
+
+def _entry_key(text: str) -> str:
+    """Compare list entries by person: ignore quotes, [[ ]] and |alias, case and spacing."""
+    t = text.strip().strip("\"'").strip()
+    if t.startswith("[[") and t.endswith("]]"):
+        t = t[2:-2]
+    return " ".join(t.split("|")[0].split()).casefold()
+
+
+def add_to_list_property(text: str, key: str, items: list[str]) -> tuple[str, list[str], str | None]:
+    """Add `items` to a YAML list in the note's front matter, skipping ones already there.
+
+    Handles a missing key, `key:`, `key: []` and block lists (matching their indent). New entries are
+    always quoted, since an unquoted [[link]] would parse as a nested list. Anything else (an inline
+    non-empty list, a scalar, no front matter) is left untouched and reported.
+    Returns (new text, items actually added, problem or None).
+    """
+    lines = text.splitlines()
+    fm_end = front_matter_end(lines)
+    if fm_end == 0:
+        return text, [], "the note has no front matter"
+    close = fm_end - 1                                   # index of the closing ---
+    start = next((i for i in range(1, close) if re.match(rf"^{re.escape(key)}\s*:", lines[i])), None)
+    indent, existing = "  ", set()
+    if start is None:
+        header, insert_at = [f"{key}:"], close           # add the whole property just before the closing ---
+    else:
+        value = lines[start].split(":", 1)[1].strip()
+        if value not in ("", "[]", "null", "~"):
+            return text, [], f"'{key}' isn't a block list (found {value!r}); left as is"
+        header = []
+        if value != "":
+            lines[start] = f"{key}:"                     # `people: []` becomes an open block list
+        insert_at = start + 1
+        while insert_at < close and (m := _ITEM.match(lines[insert_at])):
+            if not existing:
+                indent = m.group(1)                      # follow the existing items' indentation
+            existing.add(_entry_key(m.group(3)))
+            insert_at += 1
+    added, new_lines = [], []
+    for item in items:
+        k = _entry_key(item)
+        if k and k not in existing:
+            existing.add(k)
+            added.append(item)
+            new_lines.append(f'{indent}- "{item.replace(chr(34), chr(92) + chr(34))}"')   # " inside a name is escaped
+    if not added:
+        return text, [], None
+    lines[insert_at:insert_at] = header + new_lines
+    return "\n".join(lines) + "\n", added, None

@@ -53,6 +53,8 @@ class Profile:
     callout_title: str = "Transcript"
     callout_collapsed: bool = True
     markers: bool = True              # hidden comments around the block so re-exporting replaces it
+    people_property: str = ""         # front matter list to add named speakers to, e.g. "people" ("" = off)
+    people_link: str = "[[{name}]]"   # how each person is written there
 
     def validate(self) -> None:
         def one_of(field: str, allowed: tuple[str, ...]) -> None:
@@ -71,6 +73,10 @@ class Profile:
             except (KeyError, IndexError, ValueError) as e:
                 raise ProfileError(f"profile {self.name!r}: bad {field} {getattr(self, field)!r} "
                                    f"(allowed placeholders: {', '.join('{' + k + '}' for k in keys)}); {e!r}") from None
+        try:
+            self.people_link.format(name="x")
+        except (KeyError, IndexError, ValueError) as e:
+            raise ProfileError(f"profile {self.name!r}: bad people_link {self.people_link!r} (use {{name}}); {e!r}") from None
         if not self.note_path.endswith(".md"):
             raise ProfileError(f"profile {self.name!r}: note_path should end in .md")
 
@@ -132,6 +138,8 @@ audio_bitrate = "48k"                                      # small, speech-quali
 audio_position = "before"                                  # embed before or after the transcript
 line_format = "{speaker} **{time}** {text}"                # placeholders: {speaker} {time} {text}
 callout = true                                             # collapsed "> [!note]- Transcript" callout
+people_property = "people"                                 # add named speakers to this front matter list ("" = off)
+people_link = "[[{name}]]"                                 # how each person is written
 '''
 
 
