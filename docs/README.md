@@ -10,6 +10,7 @@ Howl transcribes recordings on your own computer, works out who said what, learn
 | Understand what it does with a recording | [How it works](how-it-works.md) |
 | Transcribe your first recording | [Getting started](getting-started.md) |
 | Transcribe a whole folder, or many files in a row | [Transcribing many files](queue.md) |
+| Come back to a transcript later | [Past transcripts](past-transcripts.md) |
 | Name speakers and have Howl remember them | [Speakers and voices](speakers.md) |
 | Fix mistakes, join sentences, tidy a transcript | [Editing transcripts](editing.md) |
 | Send transcripts into Obsidian (or any notes folder) | [Export profiles](profiles.md) |

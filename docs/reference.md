@@ -62,7 +62,19 @@ Run `howl COMMAND --help` for the full option list.
 | **↑** / **↓**, **Enter** | Move, choose |
 | **x** or **Ctrl+Q** | Quit (asks first if a transcription is running) |
 
-The lettered items: **t** Transcribe a recording, **q** Transcribe many, **o** Open a transcript, **?** Help.
+The lettered items: **t** Transcribe a recording, **q** Transcribe many, **p** Past transcripts, **o** Open a transcript, **?** Help.
+
+### Past transcripts
+
+| Key | Action |
+|---|---|
+| **Enter** | Open in the viewer |
+| **x** | Export |
+| **d** | Remove from the list (files untouched) |
+| **i** | Add a folder of existing transcripts |
+| **o** | Open a transcript from disk |
+| **/** | Filter |
+| **Esc** | Back |
 
 ### Transcribe a recording
 
@@ -156,6 +168,7 @@ The progress screen that follows: **Esc** returns to the menu (the transcription
 | Settings | `~/.config/howl/config.toml` |
 | Export profiles | `~/.config/howl/profiles.toml` (previous editor save: `profiles.toml.bak`) |
 | Speaker library | `~/.local/share/howl/speakers.json` |
+| The list of past transcripts | `~/.local/share/howl/history.json` |
 | Backups of notes Howl changed | `~/.local/share/howl/backups/` |
 | Whisper models | `~/.cache/huggingface/hub/` |
 | Speaker-separation models | `~/.cache/torch/pyannote/` |

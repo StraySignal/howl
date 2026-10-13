@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from . import notes
+from . import history, notes
 from .formats import _ts
 from .profiles import Profile
 from .session import Session
@@ -134,6 +134,7 @@ class ExportPlan:
     placement: str = "end"
     warnings: list[str] = field(default_factory=list)
     people_added: list[str] = field(default_factory=list)   # entries added to the people list (empty if none)
+    result_path: Path | None = None                         # the transcript this plan exports (for the history list)
 
     @property
     def audio_exists(self) -> bool:
@@ -222,7 +223,7 @@ def plan_export(session: Session, profile: Profile, title: str, when: datetime |
             warnings.append("people not added: no speakers have names yet")
 
     return ExportPlan(profile, title, when, note_path, action, text, block, audio_src, audio_dst,
-                      heading, placement, warnings, people_added)
+                      heading, placement, warnings, people_added, session.path)
 
 
 def extract_audio(src: Path, dst: Path, fmt: str, bitrate: str) -> None:
@@ -271,6 +272,8 @@ def execute(plan: ExportPlan) -> list[str]:
         os.replace(tmp, plan.note)
         msgs.append(f"{'replaced the earlier transcript in' if plan.action == 'replace' else 'added transcript to'} "
                     f"{plan.note} (backup: {saved})")
+    if plan.result_path is not None:
+        history.record_export(plan.result_path, plan.note)
     return msgs
 
 
