@@ -80,6 +80,42 @@ class SpeakerLibrary:
                     del self.people[name]  # a person with no samples can't be matched
         return changed
 
+    # ---- moving a library between machines ------------------------------------------------
+
+    EXPORT_FORMAT = "howl-speakers"
+
+    def export_data(self) -> dict:
+        return {"format": self.EXPORT_FORMAT, "version": 1, "people": self.people}
+
+    def merge_from(self, data: dict) -> tuple[int, int]:
+        """Add the people and voice samples from an exported file. Returns (people added, samples added).
+
+        Safe to repeat: a sample with a source tag replaces any earlier one with the same tag, and untagged
+        samples that are already present (same voice) are skipped, so importing the same file twice adds nothing.
+        """
+        if not isinstance(data, dict) or data.get("format") != self.EXPORT_FORMAT or not isinstance(data.get("people"), dict):
+            raise ValueError("not a Howl speaker library export")
+        new_people = samples_added = 0
+        for name, samples in data["people"].items():
+            if name not in self.people:
+                new_people += 1
+            for sample in samples:
+                sample = sample if isinstance(sample, dict) else {"emb": sample, "src": None}
+                if not sample.get("emb"):
+                    continue
+                have = self.people.get(name, [])
+                if sample.get("src"):
+                    if any(h.get("src") == sample["src"] and h["emb"] == sample["emb"] for h in have):
+                        continue
+                    self._drop_source(sample["src"])
+                elif any(h["emb"] == sample["emb"] for h in have):
+                    continue
+                self.people.setdefault(name, []).append({"emb": sample["emb"], "src": sample.get("src")})
+                samples_added += 1
+        if samples_added:
+            self.save()
+        return new_people, samples_added
+
     def remove(self, name: str) -> bool:
         found = self.people.pop(name, None) is not None
         if found:
