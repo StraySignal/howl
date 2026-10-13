@@ -110,7 +110,8 @@ If you have no profiles yet, the review screen tells you how to make one: open a
 
 - **Select a job** (arrow keys) to see *its* log underneath. The title of the log box names the job.
 - **Cancel current** stops the running job. The queue carries on with the next one.
-- **View result** (or press **Enter** on a finished job) opens it in the [viewer](editing.md) *while the others keep running*. Press **Esc** to come back to the queue.
+- **View result** (or press **Enter** on a finished job) opens it in the [viewer](editing.md) *while the others keep running*.
+- **Open result…** opens the file browser (showing only `.json` transcripts) so you can open a transcript made earlier, in a previous session or from the command line. It starts in the folder of the latest finished job, else your output folder. Press **Esc** to come back to the queue.
 - **Remove** takes a queued, finished or failed job off the list. It can't remove the running one; cancel it first. Removing a finished job doesn't delete its files.
 - The header shows a summary such as `queue: 1 running, 2 queued, 3 done`.
 

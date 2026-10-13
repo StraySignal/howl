@@ -65,7 +65,7 @@ A boundary glitch where two people overlap. Fix it in the viewer: [give the line
 The recording may have no speech, or no sound at all (screen recordings made without a microphone are silent). Check by playing the file.
 
 **The viewer says the original recording wasn't found**
-Point to it: `howl tui meeting.json --media ~/recordings/meeting.mp4`.
+The file browser opens; pick the recording and Howl plays it and remembers where it is. Press **L** any time to choose a different one. (`howl tui meeting.json --media PATH` also works.)
 
 **No sound when pressing `p`**
 Playback needs `ffplay` and a working audio output. `howl doctor` checks ffplay.

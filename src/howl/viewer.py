@@ -15,7 +15,9 @@ from textual.screen import Screen
 from textual.widgets import DataTable, Footer, Header, OptionList
 from textual.widgets.option_list import Option
 
+from .browser import BrowserScreen
 from .formats import _ts
+from .jobqueue import MEDIA_EXTENSIONS
 from .modals import ChoiceModal, InputModal, NameModal
 from .player import Player
 from .session import NEW_SPEAKER, Session
@@ -42,6 +44,7 @@ class ResultScreen(Screen):
         Binding("ctrl+z", "undo", "Undo"),
         Binding("ctrl+y", "redo", "Redo"),
         Binding("E", "export", "Export"),
+        Binding("L", "locate", "Locate recording"),
         Binding("f", "toggle_filter", "Filter"),
         Binding("tab", "switch_pane", "Switch pane"),
         Binding("escape", "back", "Back"),
@@ -154,8 +157,8 @@ class ResultScreen(Screen):
         """Hear the highlighted section, or a short sample of the speaker if the table has focus."""
         media = self.session.media_path()
         if media is None:
-            self.notify("Original recording not found. Open with: howl tui FILE.json --media PATH",
-                        severity="warning")
+            self.notify("The original recording wasn't found. Choose it and it will be remembered.", severity="warning")
+            self.action_locate(then_play=True)
             return
         if not self.player.available:
             self.notify(f"'{self.player.binary}' not found (it comes with ffmpeg)", severity="error")
@@ -168,6 +171,24 @@ class ResultScreen(Screen):
             clips = [self.session.section_segment(idx)] if idx is not None else []
         if clips:
             self.player.play(media, clips)
+
+    def action_locate(self, then_play: bool = False) -> None:
+        """Browse for the original recording (it moved, or this isn't the right file) and remember the choice."""
+        name = self.session.result.get("source", "the recording")
+
+        def done(picked: list[Path] | None) -> None:
+            if not picked:
+                return
+            if picked[0].is_dir():
+                self.notify("Choose a recording file, not a folder.", severity="warning")
+                return
+            self.notify(self.session.locate_media(picked[0]))
+            if then_play:
+                self.action_play()
+
+        start = self.session.media_path()
+        self.app.push_screen(BrowserScreen(start.parent if start else self.session.path.parent, "files", MEDIA_EXTENSIONS,
+                                           f"Find the original recording of {name}"), done)
 
     def action_stop(self) -> None:
         self.player.stop()

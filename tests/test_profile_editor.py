@@ -1,6 +1,7 @@
 """The profile editor screen, opened from the export screen (headless)."""
 import asyncio
 import json
+from pathlib import Path
 
 import pytest
 from textual.widgets import Button, Checkbox, Input, Select, Static
@@ -204,3 +205,176 @@ def test_save_and_cancel_are_visible_on_an_80x24_terminal(setup):
             r = ed.query_one(wid).region
             assert r.height > 0 and r.bottom <= 24 and r.right <= 80, (wid, r)
     drive(js, steps, size=(80, 24))
+
+
+# ---- the "…" buttons: choosing paths with the file browser ----------------------------------------------------
+
+from howl.browser import BrowserScreen
+
+
+def tree(root: Path):
+    """Vault folders (alphabetical): Inbox/Calls, Meetings, Recordings, templates/{Meeting,Other}.md."""
+    (root / "templates").mkdir(exist_ok=True)
+    (root / "templates" / "Meeting.md").write_text("# Notes\n")
+    (root / "templates" / "Other.md").write_text("x")
+    for d in ("Meetings", "Recordings", "Inbox/Calls"):
+        (root / d).mkdir(parents=True, exist_ok=True)
+
+
+def field(ed, key):
+    return ed.query_one(f"#f-{key}", Input).value
+
+
+def test_browse_for_the_vault_folder_uses_home_shorthand_when_under_home(setup):
+    root, js, cfg = setup
+    (Path.home() / "Notes" / "Vault").mkdir(parents=True)
+
+    async def steps(app, pilot):
+        ed = await open_editor(app, pilot, "#edit")
+        await pilot.click("#b-root")
+        await pilot.pause()
+        assert isinstance(app.screen, BrowserScreen) and app.screen.mode == "dir" and app.screen.cwd == root.resolve()
+        await pilot.press("tilde", "right", "right", "c")                # home -> Notes -> Vault, choose the folder we're in
+        await pilot.pause()
+        assert field(ed, "root") == "~/Notes/Vault"                      # shortened, so the profile works on any computer
+        assert "Example note" in status(ed)                              # and the editor re-validated with it
+    drive(js, steps)
+
+
+def test_browse_for_the_template_is_relative_to_the_vault_and_opens_beside_the_current_one(setup):
+    root, js, cfg = setup
+    tree(root)
+
+    async def steps(app, pilot):
+        ed = await open_editor(app, pilot, "#edit")
+        await pilot.click("#b-template")
+        await pilot.pause()
+        b = app.screen
+        assert isinstance(b, BrowserScreen) and b.mode == "files" and b.cwd == (root / "templates").resolve()
+        assert [e.path.name for e in b.entries] == ["Meeting.md", "Other.md"]
+        await pilot.press("down", "enter")
+        await pilot.pause()
+        assert field(ed, "template") == "templates/Other.md" and "(found)" in status(ed)
+    drive(js, steps)
+
+
+def test_a_template_outside_the_vault_keeps_its_full_path(setup, tmp_path):
+    root, js, cfg = setup
+    tree(root)
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "elsewhere" / "T.md").write_text("x")
+
+    async def steps(app, pilot):
+        ed = await open_editor(app, pilot, "#edit")
+        await pilot.click("#b-template")
+        await pilot.pause()
+        await pilot.press("left", "left")                                # templates/ -> the vault -> the folder above it
+        assert app.screen.cwd == tmp_path.resolve()
+        await pilot.press("up", "right", "enter")                        # elsewhere/ is before vault/; into it; pick T.md
+        await pilot.pause()
+        assert field(ed, "template") == str((tmp_path / "elsewhere" / "T.md").resolve())
+    drive(js, steps)
+
+
+def test_choosing_a_folder_for_the_template_is_refused(setup):
+    root, js, cfg = setup
+    tree(root)
+
+    async def steps(app, pilot):
+        ed = await open_editor(app, pilot, "#edit")
+        before = field(ed, "template")
+        await pilot.click("#b-template")
+        await pilot.pause()
+        await pilot.press("left", "enter")                               # up to the vault with templates/ highlighted; Enter on it
+        await pilot.pause()
+        assert field(ed, "template") == before
+        assert any("Choose a file" in n.message for n in app._notifications)
+    drive(js, steps)
+
+
+def test_browse_needs_the_vault_folder_first(setup):
+    root, js, cfg = setup
+
+    async def steps(app, pilot):
+        ed = await open_editor(app, pilot, "#edit")
+        ed.query_one("#f-root", Input).value = "/no/such/folder"
+        await pilot.pause()
+        for key in ("template", "audio_dir", "note_path"):
+            await pilot.click(f"#b-{key}")
+            await pilot.pause()
+            assert isinstance(app.screen, ProfileEditor), key            # no browser opened
+            await pilot.pause(0.3)
+        assert sum("Choose the vault" in n.message for n in app._notifications) == 3
+    drive(js, steps)
+
+
+def test_browse_for_the_audio_folder_inside_the_vault(setup):
+    root, js, cfg = setup
+    tree(root)
+
+    async def steps(app, pilot):
+        ed = await open_editor(app, pilot, "#edit")
+        await pilot.click("#b-audio_dir")
+        await pilot.pause()
+        assert app.screen.cwd == root.resolve() and [e.path.name for e in app.screen.entries] == ["Inbox", "Meetings", "Recordings", "templates"]
+        await pilot.press("down", "down", "enter")                       # Recordings
+        await pilot.pause()
+        assert field(ed, "audio_dir") == "Recordings"
+        await pilot.pause(0.3)
+        await pilot.click("#b-audio_dir")
+        await pilot.pause()
+        await pilot.press("c")                                           # the vault folder itself
+        await pilot.pause()
+        assert field(ed, "audio_dir") == "."
+    drive(js, steps)
+
+
+def test_a_folder_outside_the_vault_is_refused_for_relative_settings(setup, tmp_path):
+    root, js, cfg = setup
+    tree(root)
+
+    async def steps(app, pilot):
+        ed = await open_editor(app, pilot, "#edit")
+        before = field(ed, "audio_dir")
+        await pilot.click("#b-audio_dir")
+        await pilot.pause()
+        await pilot.press("left", "c")                                   # up to the folder above the vault, choose it
+        await pilot.pause()
+        assert field(ed, "audio_dir") == before
+        assert any("outside the vault" in n.message for n in app._notifications)
+    drive(js, steps)
+
+
+def test_browse_for_the_note_folder_keeps_the_placeholders(setup):
+    root, js, cfg = setup
+    tree(root)
+
+    async def steps(app, pilot):
+        ed = await open_editor(app, pilot, "#edit")
+        ed.query_one("#f-note_path", Input).value = "Meetings/{yyyy}/{yyyy}-{mm}/{date} - {title}.md"
+        await pilot.pause()
+        await pilot.click("#b-note_path")
+        await pilot.pause()
+        assert app.screen.cwd == (root / "Meetings").resolve()           # opens in the folder the pattern already names
+        await pilot.press("left", "up", "right", "right", "c")           # vault; Meetings -> Inbox; into Inbox, into Calls; choose
+        await pilot.pause()
+        assert field(ed, "note_path") == "Inbox/Calls/{yyyy}/{yyyy}-{mm}/{date} - {title}.md"
+        assert "Inbox/Calls" in status(ed)
+    drive(js, steps)
+
+
+def test_cancelling_the_browser_changes_nothing(setup):
+    root, js, cfg = setup
+    tree(root)
+
+    async def steps(app, pilot):
+        ed = await open_editor(app, pilot, "#edit")
+        before = {k: field(ed, k) for k in ("root", "template", "audio_dir", "note_path")}
+        for key in before:
+            await pilot.click(f"#b-{key}")
+            await pilot.pause()
+            await pilot.press("escape")
+            await pilot.pause()
+            await pilot.pause(0.3)
+        assert {k: field(ed, k) for k in before} == before
+    drive(js, steps)

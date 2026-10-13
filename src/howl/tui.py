@@ -128,6 +128,7 @@ class HowlApp(App):
             yield Button("Cancel current", variant="error", id="cancel", disabled=True)
             yield Button("View result", variant="primary", id="view", disabled=True)
             yield Button("Remove", id="remove", disabled=True)
+            yield Button("Open result…", id="open-result", tooltip="Open a finished transcript (.json)")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -376,6 +377,23 @@ class HowlApp(App):
             self.notify(f"Can't open {path.name}: {e}", severity="error")
             return
         self.push_screen(screen)
+
+    @on(Button.Pressed, "#open-result")
+    def _open_result_button(self, event) -> None:
+        """Browse for a transcript made earlier and open it in the viewer."""
+        if not self._from_main(event):
+            return
+        done = [j for j in self.queue.jobs if j.result]
+        start = done[-1].result.parent if done else self._browse_start("#output")
+        self.push_screen(BrowserScreen(start, "files", frozenset({".json"}), "Open a transcript (.json)"), self._picked_result)
+
+    def _picked_result(self, picked: list[Path] | None) -> None:
+        if not picked:
+            return
+        if picked[0].is_dir():
+            self.notify("Choose a transcript file (.json), not a folder.", severity="warning")
+            return
+        self._open_result(picked[0])
 
     @on(Button.Pressed, "#cancel")
     def _cancel(self, event) -> None:

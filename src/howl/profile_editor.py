@@ -6,6 +6,7 @@ Dismisses with the saved profile's name, "" if one was deleted, or None if cance
 from __future__ import annotations
 
 from datetime import datetime
+from pathlib import Path
 
 from rich.text import Text
 from textual import on
@@ -16,7 +17,9 @@ from textual.screen import Screen
 from textual.widgets import Button, Checkbox, Footer, Header, Input, Label, Select, Static
 
 from .export import ExportError, note_path_for
+from .browser import BrowserScreen
 from .modals import ChoiceModal
+from .paths import literal_folder, relative_to_root, swap_folder, tilde
 from .profiles import (AUDIO_FORMATS, AUDIO_POSITIONS, MODES, PLACEMENTS, ProfileError, build_profile, defaults,
                        delete_profile, profiles_path, raw_profile, save_profile)
 
@@ -43,6 +46,11 @@ FIELDS = [
     ("people_link", "People entry format", "text", None),
 ]
 
+# Settings that hold a path get a "…" button that opens the file browser: "dir" picks the vault folder, "template" a file,
+# "subfolder" a folder inside the vault, and "notefolder" the folder part of the note path pattern.
+BROWSE = {"root": "dir", "template": "template", "audio_dir": "subfolder", "note_path": "notefolder"}
+TEMPLATE_EXTENSIONS = frozenset({".md", ".markdown", ".txt"})
+
 HELP = ("Paths take {yyyy} {mm} {dd} {date} {time} {title} {source}. Mode: auto injects if the note exists, else creates. "
         "Placement: start / end of the heading's section, or before it. Transcript line takes {speaker} {time} {text}.")
 
@@ -55,6 +63,9 @@ class ProfileEditor(Screen):
     #grid > Vertical { height: auto; }
     #help { height: auto; margin-bottom: 1; }
     #name-row { height: auto; margin-bottom: 1; }
+    .pathrow { height: auto; }
+    .pathrow Input { width: 1fr; }
+    .pathrow Button { width: 5; min-width: 5; }
     #status { height: auto; min-height: 3; margin: 0 2; }
     #buttons { height: auto; margin: 0 1; }
     #buttons Button { margin-right: 2; }
@@ -83,7 +94,11 @@ class ProfileEditor(Screen):
                         if kind != "check":
                             yield Label(label)
                         value = self.initial.get(key)
-                        if kind == "text":
+                        if kind == "text" and key in BROWSE:
+                            with Horizontal(classes="pathrow"):
+                                yield Input(value="" if value is None else str(value), id=f"f-{key}")
+                                yield Button("…", id=f"b-{key}", classes="browse", tooltip="Browse")
+                        elif kind == "text":
                             yield Input(value="" if value is None else str(value), id=f"f-{key}")
                         elif kind == "select":
                             yield Select([(o, o) for o in options], value=value, allow_blank=False, id=f"f-{key}")
@@ -147,6 +162,62 @@ class ProfileEditor(Screen):
     def _changed(self) -> None:
         if not self._quiet:
             self.validate()
+
+    # ---- browsing for paths --------------------------------------------------------
+
+    def _field(self, key: str) -> Input:
+        return self.query_one(f"#f-{key}", Input)
+
+    def _root(self) -> Path | None:
+        raw = self._field("root").value.strip()
+        path = Path(raw).expanduser() if raw else None
+        return path if path is not None and path.is_dir() else None
+
+    @on(Button.Pressed, "Button.browse")
+    def _browse(self, event: Button.Pressed) -> None:
+        key = (event.button.id or "")[2:]
+        kind = BROWSE.get(key)
+        if kind == "dir":
+            start = self._root() or Path.home()
+            self.app.push_screen(BrowserScreen(start, "dir", None, "Vault / notes folder"),
+                                 lambda picked: picked and self._set("root", tilde(picked[0])))
+            return
+        root = self._root()
+        if root is None:
+            self.notify("Choose the vault / notes folder first (the first box): other paths are relative to it.", severity="warning")
+            return
+        current = self._field(key).value.strip()
+        if kind == "template":
+            existing = (Path(current).expanduser() if Path(current).is_absolute() else root / current) if current else root
+            start = existing.parent if existing.is_file() else (existing if existing.is_dir() else root)
+            self.app.push_screen(BrowserScreen(start, "files", TEMPLATE_EXTENSIONS, "Template file"),
+                                 lambda picked: picked and self._picked_template(root, picked[0]))
+        else:
+            folder = literal_folder(current)
+            start = root / folder if folder and (root / folder).is_dir() else root
+            title = "Folder for notes (the placeholders after it are kept)" if kind == "notefolder" else "Folder for the audio files"
+            self.app.push_screen(BrowserScreen(start, "dir", None, title),
+                                 lambda picked: picked and self._picked_folder(key, root, picked[0]))
+
+    def _set(self, key: str, value: str) -> None:
+        self._field(key).value = value
+
+    def _picked_template(self, root: Path, picked: Path) -> None:
+        if picked.is_dir():
+            self.notify("Choose a file, not a folder.", severity="warning")
+            return
+        rel = relative_to_root(root, picked)
+        self._set("template", rel if rel is not None else str(picked))     # outside the vault: keep the full path
+
+    def _picked_folder(self, key: str, root: Path, picked: Path) -> None:
+        rel = relative_to_root(root, picked)
+        if rel is None:
+            self.notify("That folder is outside the vault / notes folder; choose one inside it.", severity="warning")
+            return
+        if key == "note_path":
+            self._set("note_path", swap_folder(self._field("note_path").value.strip() or "{date} - {title}.md", rel))
+        else:
+            self._set(key, rel)
 
     # ---- actions -------------------------------------------------------------------
 

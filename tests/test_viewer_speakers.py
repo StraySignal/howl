@@ -134,11 +134,16 @@ def test_play_section_and_speaker_sample(files):
     drive(files, steps)
 
 
-def test_play_without_recording_warns_instead_of_failing(files):
+def test_play_without_recording_offers_to_find_it_and_cancelling_plays_nothing(files):
     (files.parent / "meeting.mp4").unlink()
 
     async def steps(app, screen, pilot, fake):
         await pilot.press("p")
         await pilot.pause()
-        assert fake.calls == [] and any("not found" in n.message for n in app._notifications)
+        from howl.browser import BrowserScreen
+        assert isinstance(app.screen, BrowserScreen) and app.screen.mode == "files"
+        assert any("wasn't found" in n.message for n in app._notifications)
+        await pilot.press("escape")
+        await pilot.pause()
+        assert fake.calls == [] and isinstance(app.screen, ResultScreen)
     drive(files, steps)

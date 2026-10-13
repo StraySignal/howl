@@ -43,6 +43,19 @@ def cmd_transcribe(args) -> int:
         cfg = effective()
     except ConfigError as e:
         raise SystemExit(str(e))
+    # Check the export request before the slow part, so a typo costs seconds, not a whole transcription.
+    if args.export_profile:
+        from .profiles import ProfileError, get_profile
+        try:
+            get_profile(args.export_profile)
+        except ProfileError as e:
+            raise SystemExit(str(e))
+    if args.title and not args.export_profile:
+        raise SystemExit("--title is only used with --export-profile")
+    if args.title and len(args.files) > 1:
+        raise SystemExit("--title names one note, but several files were given. Leave it off to name each note from its "
+                         "recording's file name, or run howl once per file.")
+    export_failures = 0
     model = args.model or cfg["model"]
     device = pipeline.resolve_device(args.device or cfg["device"])
     compute_type = pipeline.default_compute_type(device, args.compute_type or cfg["compute_type"])
@@ -75,7 +88,15 @@ def cmd_transcribe(args) -> int:
         write_outputs(result, json_path, fmts)
         named = [f"{l}={i['name']}" for l, i in result["speakers"].items() if i["name"]]
         log(f"wrote {json_path} (+{', '.join(fmts)}); recognised: {', '.join(named) or 'nobody'}")
-    return 0
+        if args.export_profile:
+            from .export import ExportError, default_title, export_result
+            try:
+                for line in export_result(json_path, args.export_profile, args.title or default_title(src), media=src):
+                    log(line)
+            except (ExportError, ProfileError, OSError, ValueError) as e:
+                log(f"export failed: {e} (the transcript was saved; run `howl export` to retry)")
+                export_failures += 1
+    return 1 if export_failures else 0
 
 
 def open_session(path: str) -> Session:
@@ -281,6 +302,9 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("--out-dir", help="where to write results (default: next to each input)")
     t.add_argument("--formats", default="md,srt", help="comma list of md,txt,srt (json is always written)")
     t.add_argument("--threshold", type=float, default=DEFAULT_THRESHOLD, help="min cosine similarity to auto-label")
+    t.add_argument("--export-profile", metavar="PROFILE",
+                   help="export each transcript into your notes with this profile as soon as it's done (see `howl profile list`)")
+    t.add_argument("--title", help="meeting name for that export (one file only; default: from the recording's file name)")
     t.set_defaults(func=cmd_transcribe)
 
     ui = sub.add_parser("tui", help="interactive terminal UI")

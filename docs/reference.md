@@ -34,6 +34,8 @@ Run `howl COMMAND --help` for the full option list.
 | `--out-dir` | Where to write results (default: next to each recording) |
 | `--formats` | Any of `md,txt,srt` (default `md,srt`); the `.json` is always written |
 | `--threshold` | Similarity needed to auto-name a speaker (default 0.5) |
+| `--export-profile NAME` | Export each transcript into your notes with this profile as soon as it's done |
+| `--title TEXT` | Meeting name for that export (one file only; default: from the recording's file name) |
 
 ### `howl export`
 
@@ -109,6 +111,7 @@ Run `howl COMMAND --help` for the full option list.
 | **T** | Tidy the whole transcript |
 | **Ctrl+Z** / **Ctrl+Y** | Undo / redo |
 | **E** | Export to a note |
+| **L** | Locate (re-point) the original recording |
 | **f** | Filter to the highlighted speaker |
 | **Tab** | Switch between speaker list and transcript |
 | **Esc** | Back |
