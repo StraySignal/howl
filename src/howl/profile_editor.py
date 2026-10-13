@@ -21,7 +21,7 @@ from .browser import BrowserScreen
 from .modals import ChoiceModal
 from .paths import literal_folder, relative_to_root, swap_folder, tilde
 from .profiles import (AUDIO_FORMATS, AUDIO_POSITIONS, MODES, PLACEMENTS, ProfileError, build_profile, defaults,
-                       delete_profile, profiles_path, raw_profile, save_profile)
+                       delete_profile, profiles_path, raw_profile, save_profile, unknown_settings)
 
 # (setting, label, kind, options)
 FIELDS = [
@@ -77,6 +77,14 @@ class ProfileEditor(Screen):
         self.original = name
         self.initial = {**defaults(), **raw_profile(name or base or "")}
         self.initial.setdefault("root", "")
+        # A profile can hold values the form can't show (a dropdown setting with a typo, a setting from a newer version).
+        # Reset the dropdowns to their defaults, and say so, rather than refusing to open the profile.
+        self.repaired = []
+        for key, _, kind, options in FIELDS:
+            if kind == "select" and self.initial.get(key) not in options:
+                self.repaired.append(f"{key} was {self.initial.get(key)!r}, now {defaults()[key]!r}")
+                self.initial[key] = defaults()[key]
+        self.unknown = unknown_settings(name or base or "") if (name or base) else []
         self.start_name = name or ""
         self._quiet = True
         self.error = ""
@@ -114,6 +122,10 @@ class ProfileEditor(Screen):
 
     def on_mount(self) -> None:
         self.sub_title = f"edit profile: {self.original}" if self.original else "new profile"
+        if self.repaired:
+            self.notify("Reset invalid setting(s): " + "; ".join(self.repaired) + ". Saving keeps the fix.", severity="warning", timeout=12)
+        if self.unknown:
+            self.notify("Settings Howl doesn't recognise (removed when you save): " + ", ".join(self.unknown), severity="warning", timeout=12)
         self.call_after_refresh(self._ready)
 
     def _ready(self) -> None:
@@ -230,7 +242,7 @@ class ProfileEditor(Screen):
         if self.error:
             return
         try:
-            save_profile(self.profile_name(), self.values())
+            save_profile(self.profile_name(), self.values(), prune_unknown=True)
         except (ProfileError, OSError) as e:
             self.notify(str(e), severity="error")
             return

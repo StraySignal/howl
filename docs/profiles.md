@@ -18,11 +18,29 @@ Nothing is written until you confirm, and you see exactly what will happen first
 
 ## Set up a profile
 
-### The friendly way: the profile editor
+### From the main menu (easiest)
 
-1. Run `howl` and open any finished result (select the job, press **Enter**), or `howl tui meeting.json`.
+- **New export profile** (press **n** on the menu) opens the form straight away.
+- **Export profiles** (press **e**) lists every profile you have: its notes folder, the note path pattern, the mode, the template and the audio setting. On that list:
+
+| Key | What it does |
+|---|---|
+| **Enter** or **e** | Edit the highlighted profile |
+| **n** | New profile |
+| **c** | Copy the highlighted profile under a new name (a quick way to make a variation) |
+| **d** | Delete it (asks first; a copy of the file is kept as `profiles.toml.bak`; notes you've already exported aren't affected) |
+| **Esc** | Back to the menu |
+
+A profile with a mistake in it (a typo in `profiles.toml`, say) is **still listed**, in red, with what's wrong, so you can open it and fix it or delete it. Opening one resets any invalid dropdown value to its default and tells you, and saving removes settings Howl doesn't recognise.
+
+### From the viewer
+
+1. Open any transcript in the viewer, or run `howl tui meeting.json`.
 2. Press **E** (export).
 3. If you have no profiles yet, choose **Create example profile**; otherwise choose **New profile** (it starts as a copy of the current one).
+
+### Filling in the form
+
 4. Fill in the form. The **vault folder, template, audio folder and note path** have a **…** button that opens the file browser, so you never need to type a path (see below). The status line at the bottom shows an **example note path** and whether your template file was found, and turns red with a plain explanation if something is invalid, so you can't save a broken profile.
 5. Give it a name (for example `meetings`) and press **Ctrl+S**.
 
