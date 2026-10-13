@@ -17,7 +17,8 @@ from textual.css.query import NoMatches
 from textual.suggester import Suggester
 from textual.widgets import Button, DataTable, Footer, Header, Input, Label, RichLog, Select
 
-from .jobqueue import CANCELLED, DONE, FAILED, QUEUED, RUNNING, Job, JobQueue, media_files
+from .browser import BrowserScreen
+from .jobqueue import CANCELLED, DONE, FAILED, MEDIA_EXTENSIONS, QUEUED, RUNNING, Job, JobQueue, media_files
 from .viewer import open_result
 
 MODELS = ["tiny", "base", "small", "medium", "distil-large-v3", "large-v3"]
@@ -80,6 +81,7 @@ class HowlApp(App):
     #top { height: auto; padding: 0 1; }
     #row1, #row2, #buttons { height: auto; }
     #row1 > Input { width: 1fr; }
+    #row1 > Button { width: 5; min-width: 5; margin-right: 1; }
     #row2 > * { width: 1fr; }
     #row2 > Button { width: auto; min-width: 20; }
     #error { color: $error; height: auto; padding: 0 2; }
@@ -108,8 +110,10 @@ class HowlApp(App):
             with Horizontal(id="row1"):
                 yield Input(value=prefill, placeholder="~/recordings/meeting.mp4 (or a folder of recordings)",
                             id="input", suggester=PathSuggester())
+                yield Button("…", id="browse-in", tooltip="Browse for recordings")
                 yield Input(placeholder="blank = next to each recording", id="output",
                             suggester=PathSuggester(dirs_only=True))
+                yield Button("…", id="browse-out", tooltip="Browse for an output folder")
             with Horizontal(id="row2"):
                 model = default_model()
                 yield Select([(m, m) for m in dict.fromkeys([*MODELS, model])], value=model, allow_blank=False, id="model")
@@ -168,6 +172,50 @@ class HowlApp(App):
         if skipped:
             self.notify(f"Skipped {skipped} already transcribed")
         self.query_one("#input", Input).value = ""
+        self.queue.start()
+
+    # ---- browsing ------------------------------------------------------------------
+
+    def _browse_start(self, field: str) -> Path:
+        raw = self.query_one(field, Input).value.strip()
+        return Path(raw).expanduser() if raw else Path.home()
+
+    @on(Button.Pressed, "#browse-in")
+    def _browse_in(self) -> None:
+        self.push_screen(BrowserScreen(self._browse_start("#input"), "files", MEDIA_EXTENSIONS, "Choose recordings"), self._picked_inputs)
+
+    @on(Button.Pressed, "#browse-out")
+    def _browse_out(self) -> None:
+        self.push_screen(BrowserScreen(self._browse_start("#output"), "dir", None, "Choose an output folder"), self._picked_output)
+
+    def _picked_output(self, picked: list[Path] | None) -> None:
+        if picked:
+            self.query_one("#output", Input).value = str(picked[0])
+
+    def _picked_inputs(self, picked: list[Path] | None) -> None:
+        """Queue whatever was chosen: files as they are, folders expanded to the recordings inside them."""
+        if not picked:
+            return
+        out_raw = self.query_one("#output", Input).value.strip()
+        out_dir = Path(out_raw).expanduser() if out_raw else None
+        files, skipped = [], 0
+        for p in picked:
+            if p.is_dir():
+                more, skip = self._folder_files(p, out_dir)
+                files += more
+                skipped += skip
+            else:
+                files.append(p)
+        if skipped:
+            self.notify(f"Skipped {skipped} already transcribed")
+        if not files:
+            self.query_one("#error", Label).update("Nothing new to add from that selection")
+            return
+        self.query_one("#error", Label).update("")
+        model = str(self.query_one("#model", Select).value)
+        language = self.query_one("#language", Input).value.strip() or None
+        for f in files:
+            self.queue.add(f, out_dir, model, language)
         self.queue.start()
 
     @staticmethod

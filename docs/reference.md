@@ -61,6 +61,21 @@ Run `howl COMMAND --help` for the full option list.
 | **Enter** (on a finished job) | Open its result |
 | **Ctrl+Q** | Quit (stops the running job) |
 
+### File browser (the **…** buttons)
+
+| Key | Action |
+|---|---|
+| **↑** / **↓** | Move within the middle column |
+| **→** | Go into the highlighted folder |
+| **←** | Go up a level |
+| **Enter** | Select the highlighted item (a folder = its recordings) |
+| **Space** | Mark / unmark the highlighted item and move down |
+| **a** | Mark (or unmark) every recording in this folder |
+| **c** | Output-folder mode: choose the folder you're in |
+| **.** | Show / hide hidden folders |
+| **~** | Jump to your home folder |
+| **Esc** | Cancel |
+
 ### Viewer (`howl tui RESULT.json`)
 
 | Key | Action |

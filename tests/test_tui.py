@@ -9,6 +9,7 @@ from textual.widgets import Button, DataTable, Input, Label, RichLog
 from howl import tui
 from howl.jobqueue import CANCELLED, DONE, QUEUED, RUNNING
 from howl.tui import HowlApp, PathSuggester, build_command
+from howl.browser import BrowserScreen
 from howl.viewer import ResultScreen
 
 
@@ -262,7 +263,113 @@ def test_controls_fit_an_80x24_terminal():
         app = HowlApp()
         async with app.run_test(size=(80, 24)) as pilot:
             await pilot.pause()
-            for wid in ("#input", "#output", "#model", "#add", "#jobs", "#log", "#cancel", "#view", "#remove"):
+            for wid in ("#input", "#browse-in", "#output", "#browse-out", "#model", "#add", "#jobs", "#log", "#cancel", "#view", "#remove"):
                 r = app.query_one(wid).region
                 assert r.height > 0 and r.bottom <= 24 and r.right <= 80, (wid, r)
+    run(go())
+
+
+def test_browse_for_recordings_queues_everything_marked_and_expands_folders(tmp_path, monkeypatch):
+    fake(monkeypatch, "print('ok')")
+    rec = tmp_path / "rec"
+    (rec / "week1").mkdir(parents=True)
+    touch(rec / "week1", "mon.wav", "tue.wav", "notes.txt")
+    touch(rec, "solo.mp4", "readme.txt")
+
+    async def go():
+        app = HowlApp()
+        async with app.run_test(size=(120, 36)) as pilot:
+            app.query_one("#input", Input).value = str(rec)               # the browser opens where the box points
+            await pilot.click("#browse-in")
+            await pilot.pause()
+            assert isinstance(app.screen, BrowserScreen) and app.screen.cwd == rec.resolve()
+            await pilot.press("space", "space")                           # mark the week1 folder, then solo.mp4
+            await pilot.press("enter")
+            await pilot.pause()
+            await finish(app, pilot)
+            assert [j.src.name for j in app.queue.jobs] == ["mon.wav", "tue.wav", "solo.mp4"]   # the folder became its recordings
+            assert all(j.status == DONE for j in app.queue.jobs)
+    run(go())
+
+
+def test_browse_uses_the_forms_output_folder_and_files_you_mark_are_always_queued(tmp_path, monkeypatch):
+    fake(monkeypatch, "print('ok')")
+    rec, out = tmp_path / "rec", tmp_path / "out"
+    rec.mkdir(); out.mkdir()
+    touch(rec, "a.wav", "b.wav")
+    (out / "a.json").write_text("{}")                                     # a.wav already has a result in the output folder
+
+    async def go():
+        app = HowlApp()
+        async with app.run_test(size=(120, 36)) as pilot:
+            app.query_one("#input", Input).value = str(rec)
+            app.query_one("#output", Input).value = str(out)
+            await pilot.click("#browse-in")
+            await pilot.pause()
+            await pilot.press("a", "enter")                               # mark every file here, choose
+            await pilot.pause()
+            await finish(app, pilot)
+            assert [j.src.name for j in app.queue.jobs] == ["a.wav", "b.wav"]     # marked by hand: queued even though a.wav has a result
+            assert all(j.out_dir == out for j in app.queue.jobs)
+    run(go())
+
+
+def test_choosing_a_folder_skips_recordings_that_already_have_a_result(tmp_path, monkeypatch):
+    fake(monkeypatch, "print('ok')")
+    base, rec, out = tmp_path, tmp_path / "rec", tmp_path / "out"
+    rec.mkdir(); out.mkdir()
+    touch(rec, "a.wav", "b.wav")
+    (out / "a.json").write_text("{}")
+
+    async def go():
+        app = HowlApp()
+        async with app.run_test(size=(120, 36)) as pilot:
+            app.query_one("#input", Input).value = str(base)
+            app.query_one("#output", Input).value = str(out)
+            await pilot.click("#browse-in")
+            await pilot.pause()
+            assert app.screen.cwd == base.resolve()
+            await pilot.press("down", "enter")                            # out/ comes first; rec/ is next. Enter on a folder = its recordings
+            await pilot.pause()
+            await finish(app, pilot)
+            assert [j.src.name for j in app.queue.jobs] == ["b.wav"]
+            assert any("Skipped 1 already transcribed" in n.message for n in app._notifications)
+    run(go())
+
+
+def test_browse_for_an_output_folder_fills_the_box(tmp_path):
+    (tmp_path / "Alpha").mkdir()
+    (tmp_path / "Beta").mkdir()
+
+    async def go():
+        app = HowlApp()
+        async with app.run_test(size=(120, 36)) as pilot:
+            app.query_one("#output", Input).value = str(tmp_path)
+            await pilot.click("#browse-out")
+            await pilot.pause()
+            assert isinstance(app.screen, BrowserScreen) and app.screen.mode == "dir"
+            await pilot.press("down", "enter")                            # Beta
+            await pilot.pause()
+            assert app.query_one("#output", Input).value == str(tmp_path / "Beta")
+            await pilot.pause(0.3)
+            await pilot.click("#browse-out")                              # cancelling leaves it alone
+            await pilot.pause()
+            await pilot.press("escape")
+            await pilot.pause()
+            assert app.query_one("#output", Input).value == str(tmp_path / "Beta")
+    run(go())
+
+
+def test_cancelled_or_empty_browse_adds_nothing(tmp_path):
+    touch(tmp_path, "notes.txt")
+
+    async def go():
+        app = HowlApp()
+        async with app.run_test(size=(120, 36)) as pilot:
+            app.query_one("#input", Input).value = str(tmp_path)
+            await pilot.click("#browse-in")
+            await pilot.pause()
+            await pilot.press("escape")
+            await pilot.pause()
+            assert not app.queue.jobs
     run(go())
