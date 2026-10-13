@@ -1,0 +1,39 @@
+# howl
+
+Local audio/video transcription with speaker diarization and a speaker library that learns voices over time. CPU only, nothing leaves the machine after the one-time model download.
+
+Stack: faster-whisper (transcription), pyannote.audio 3.x (diarization + voice embeddings), ffmpeg (decoding).
+
+## Setup
+
+```bash
+sudo apt install ffmpeg pipx
+pipx install uv && pipx ensurepath   # then open a new terminal
+cd ~/Git/howl && uv sync           # Python 3.12 env + CPU torch
+uv tool install --editable .       # puts `howl` on PATH (run from any directory)
+```
+
+Pyannote models are gated. One time, in a browser: create a free Hugging Face account, accept the terms on
+`pyannote/speaker-diarization-3.1` and `pyannote/segmentation-3.0`, then create a read token and run:
+
+```bash
+uv run hf auth login
+```
+
+## Use
+
+```bash
+howl meeting.mp4                                     # same as `howl transcribe`; writes meeting.json/.md/.srt next to the file
+howl show meeting.json                      # who is SPEAKER_00 / _01 ...
+howl name meeting.json SPEAKER_01 "Alice"   # names them and enrolls their voice
+howl relabel old1.json old2.json            # apply new library entries to older results
+howl speakers                               # list library; `speakers remove NAME` to drop one
+```
+
+Next recording, enrolled people are labelled automatically. Names you set by hand are never overwritten by auto-matching. Enrolling the same person from several recordings improves matching; enrolling the wrong label pollutes it (fix with `speakers remove`).
+
+Library: `~/.local/share/howl/speakers.json` (embeddings only, no audio). The result `.json` is the source of truth; md/srt/txt are re-rendered from it.
+
+## Layout
+
+`pipeline.py` (transcribe, diarize, merge) and `library.py` (speaker store) have no CLI code, so a TUI can import them directly.
