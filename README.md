@@ -62,6 +62,8 @@ What a profile controls (see the example file for every setting):
 
 In the viewer, press `E` to export without leaving the TUI: pick the profile, type the meeting name (existing meeting names autocomplete; Tab or right arrow accepts), check the date, choose the heading from the headings actually in the note or template, and the placement. The preview is the real plan, updated as you type: which file will be created or changed, where the audio goes, warnings, and the first lines of the block. `Ctrl+S` (or Enter in the title field) writes it. "(end of note)" overrides a profile's heading; on the command line that is `--heading ""`.
 
+You don't have to edit the TOML by hand: in the export screen, **Edit profile** and **New profile** (a copy of the current one) open a form for every setting with live validation and an example of the resulting note path, and **Delete** removes one after asking. Saving writes only what you changed and keeps your comments, your `~/` paths and the other profiles as they were (the previous file is kept as `profiles.toml.bak`).
+
 Safety: the block is wrapped in hidden `<!-- howl:begin/end -->` comments, so exporting again after more edits *replaces* it instead of duplicating it. Changing an existing note first saves a copy in `~/.local/share/howl/backups/`; creating a note never overwrites one. `--dry-run` writes nothing.
 
 Templates: `{{title}}`, `{{date}}`, `{{time}}`, `{{source}}` and `<% moment().format("YYYY-MM-DD") %>` (filled with the recording's date) are filled in. Other Templater code can't run outside Obsidian and is copied as-is with a warning. For templates that use it, create the note in Obsidian first and export into it (inject).

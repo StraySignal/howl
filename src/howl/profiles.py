@@ -12,9 +12,12 @@ Path patterns may use {yyyy} {mm} {dd} {date} {time} {title} {source}; paths are
 from __future__ import annotations
 
 import os
+import shutil
 import tomllib
-from dataclasses import dataclass, fields
+from dataclasses import MISSING, dataclass, fields
 from pathlib import Path
+
+import tomlkit
 
 MODES = ("auto", "new", "inject")
 PLACEMENTS = ("start", "end", "before")
@@ -151,3 +154,76 @@ def init_example(path: Path | None = None) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(EXAMPLE)
     return path
+
+
+# ---- editing the file (used by the TUI profile editor) ------------------------------
+# tomlkit round-trips the file, so comments, ordering and untouched profiles survive a save.
+
+def defaults() -> dict:
+    """Every setting's default value, as it would be written in the file."""
+    return {f.name: f.default for f in fields(Profile) if f.name not in ("name", "root") and f.default is not MISSING}
+
+
+def raw_profile(name: str, path: Path | None = None) -> dict:
+    """A profile's settings exactly as written in the file (no defaults filled in, no ~ expansion)."""
+    path = path or profiles_path()
+    if not path.exists():
+        return {}
+    return dict(tomllib.loads(path.read_text()).get("profiles", {}).get(name, {}))
+
+
+def build_profile(name: str, values: dict) -> Profile:
+    """Validate raw settings and return the Profile they describe (raises ProfileError). Writes nothing."""
+    return _from_table(name.strip() or "unnamed", {k: v for k, v in values.items() if not (k in ("template", "heading") and not v)})
+
+
+def save_profile(name: str, values: dict, path: Path | None = None) -> Path:
+    """Create or update `[profiles.<name>]`, writing only what changed. Validates first; backs up to .bak.
+
+    `values` holds raw settings. Optional text settings (template, heading) that are None or blank are removed.
+    Settings equal to what the profile already has, or to the default for a new profile, aren't written.
+    """
+    path = path or profiles_path()
+    name = name.strip()
+    if not name:
+        raise ProfileError("a profile needs a name")
+    clean = {k: v for k, v in values.items() if not (k in ("template", "heading") and not v)}
+    _from_table(name, clean)                                    # raises ProfileError with a clear message
+    text = path.read_text() if path.exists() else ""
+    doc = tomlkit.parse(text)
+    profiles = doc.get("profiles")
+    if profiles is None:
+        profiles = tomlkit.table(is_super_table=True)
+        doc["profiles"] = profiles
+    table = profiles.get(name)
+    if table is None:
+        table = tomlkit.table()
+        profiles[name] = table
+        baseline = {**defaults()}                               # new profile: only non-defaults (and root) are written
+    else:
+        baseline = {**defaults(), **table.unwrap()}             # existing: only changes are written
+    for key, value in clean.items():
+        if key == "root" or baseline.get(key, MISSING) != value:
+            table[key] = value
+    for key in ("template", "heading"):                         # blanked optional settings are removed
+        if key not in clean and key in table:
+            del table[key]
+    if path.exists():
+        shutil.copy2(path, path.with_name(path.name + ".bak"))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(tomlkit.dumps(doc))
+    return path
+
+
+def delete_profile(name: str, path: Path | None = None) -> bool:
+    path = path or profiles_path()
+    if not path.exists():
+        return False
+    doc = tomlkit.parse(path.read_text())
+    profiles = doc.get("profiles")
+    if profiles is None or name not in profiles:
+        return False
+    shutil.copy2(path, path.with_name(path.name + ".bak"))
+    del profiles[name]
+    path.write_text(tomlkit.dumps(doc))
+    return True
