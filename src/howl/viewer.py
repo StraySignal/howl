@@ -38,6 +38,7 @@ class ResultScreen(Screen):
         Binding("J", "join_turn", "Join turn"),
         Binding("u", "split", "Split"),
         Binding("r", "rematch", "Re-match"),
+        Binding("E", "export", "Export"),
         Binding("f", "toggle_filter", "Filter"),
         Binding("tab", "switch_pane", "Switch pane"),
         Binding("escape", "back", "Back"),
@@ -284,6 +285,11 @@ class ResultScreen(Screen):
 
     def action_split(self) -> None:
         self._join(self.session.split)
+
+    def action_export(self) -> None:
+        from .export_screen import ExportScreen  # lazy: only loaded when you export
+
+        self.app.push_screen(ExportScreen(self.session))
 
     def action_rematch(self) -> None:
         self.notify(self.session.rematch())

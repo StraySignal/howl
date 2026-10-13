@@ -2,7 +2,7 @@
 
   howl                               open the interactive TUI
   howl tui [FILE]                    same; FILE pre-fills the form, or opens a result .json
-                                     (p play, n name, a accept, m merge speakers, e edit, g reassign, j/J join, u split)
+                                     (p play, n name, a accept, m merge, e edit, g reassign, j/J join, u split, E export)
   howl FILE...                       shorthand for `howl transcribe FILE...`
   howl transcribe FILE...            transcribe + diarize + auto-label known speakers
   howl show RESULT.json              who is who (talk time + sample lines)
@@ -231,7 +231,7 @@ def main(argv: list[str] | None = None) -> int:
     ex.add_argument("-t", "--title", required=True, help="meeting name, used in the note and audio file names")
     ex.add_argument("--date", help="YYYY-MM-DD (default: from the recording)")
     ex.add_argument("--note", help="write into this exact note instead of the profile's path pattern")
-    ex.add_argument("--heading", help="heading to place the transcript under (overrides the profile)")
+    ex.add_argument("--heading", help="heading to place the transcript under (overrides the profile; \"\" = end of note)")
     ex.add_argument("--placement", choices=["start", "end", "before"], help="where, relative to the heading")
     ex.add_argument("--audio", action=argparse.BooleanOptionalAction, default=None, help="extract and embed the audio")
     ex.add_argument("--media", help="original recording (if not found automatically)")

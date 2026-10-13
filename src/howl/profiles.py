@@ -136,9 +136,9 @@ callout = true                                             # collapsed "> [!note
 
 
 def init_example(path: Path | None = None) -> Path:
-    """Write the commented example profile file. Never overwrites an existing one."""
+    """Write the commented example profile file. Never overwrites one that has content (a blank file is fine)."""
     path = path or profiles_path()
-    if path.exists():
+    if path.exists() and path.read_text().strip():
         raise ProfileError(f"{path} already exists; edit it instead")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(EXAMPLE)

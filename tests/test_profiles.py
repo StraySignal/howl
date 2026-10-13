@@ -21,10 +21,14 @@ def test_example_profile_loads_with_sensible_values(tmp_path):
     assert not str(p.root).startswith("~")                              # ~ expanded
 
 
-def test_init_never_overwrites(tmp_path):
+def test_init_never_overwrites_content_but_fills_a_blank_file(tmp_path):
     path = init_example(tmp_path / "p.toml")
     with pytest.raises(ProfileError, match="already exists"):
         init_example(path)
+    blank = tmp_path / "blank.toml"
+    blank.write_text("\n  \n")
+    init_example(blank)
+    assert "meetings" in load_profiles(blank)
 
 
 def test_defaults_path_uses_xdg_config_home(tmp_path):

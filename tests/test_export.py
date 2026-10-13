@@ -9,7 +9,8 @@ from pathlib import Path
 import pytest
 
 from howl.cli import main
-from howl.export import ExportError, backup_dir, execute, plan_export, recording_time, safe_name
+from howl.export import (ExportError, available_headings, backup_dir, execute, known_titles, plan_export,
+                         recording_time, safe_name)
 from howl.profiles import Profile
 from howl.session import Session
 from howl.transcript import make_section
@@ -175,6 +176,13 @@ def test_heading_not_found_lists_the_available_ones(vault, profile):
         < plan_export(Session(js), profile, "T").text.index("# Actions")
 
 
+def test_empty_heading_means_end_of_note_even_when_the_profile_has_one(vault, profile):
+    _, js = vault
+    plan = plan_export(Session(js), profile, "T", heading="")          # profile says Notes; "" overrides it
+    assert plan.heading is None
+    assert plan.text.rstrip().splitlines()[-1].startswith("<!-- howl:end") and plan.text.index("# Actions") < plan.text.index("howl:begin")
+
+
 def test_no_template_creates_just_the_block(vault, profile):
     _, js = vault
     plan = plan_export(Session(js), replace(profile, template=None, audio=False, markers=False), "T")
@@ -243,3 +251,24 @@ def test_cli_dry_run_then_write(vault, profile, capsys, monkeypatch):
     assert (root / "Meetings" / "2026-10-01 - All Hands.md").exists()
     with pytest.raises(SystemExit, match="no profile"):
         main(["export", str(js), "-p", "nope", "-t", "x"])
+
+
+def test_known_titles_by_frequency_with_date_prefix_stripped(vault, profile):
+    root, _ = vault
+    folder = root / "Meetings" / "2026" / "2026-09"
+    folder.mkdir(parents=True)
+    for name in ("2026-09-02 - Weekly T3.md", "2026-09-09 - Weekly T3.md", "2026-09-10 - All Hands.md", "Loose note.md"):
+        (folder / name).write_text("x")
+    assert known_titles(profile) == ["Weekly T3", "All Hands", "Loose note"]
+    assert known_titles(replace(profile, root=root / "nowhere")) == []
+
+
+def test_available_headings_come_from_the_template_or_the_existing_note(vault, profile):
+    root, js = vault
+    s, when = Session(js), datetime(2026, 9, 23)
+    assert [h.text for h in available_headings(s, profile, "All Hands", when)] == ["Agenda", "Notes", "Actions"]
+    note = root / "Meetings/2026/2026-09/2026-09-23 - All Hands.md"
+    note.parent.mkdir(parents=True)
+    note.write_text("# Only this\n")
+    assert [h.text for h in available_headings(s, profile, "All Hands", when)] == ["Only this"]
+    assert available_headings(s, replace(profile, template=None), "Fresh", when) == []
