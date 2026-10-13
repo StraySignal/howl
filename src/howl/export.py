@@ -58,6 +58,51 @@ def _under_root(root: Path, relative: str) -> Path:
     return path
 
 
+def source_stem(session: Session) -> str:
+    return Path(session.result.get("source", session.path.stem)).stem
+
+
+def note_path_for(profile: Profile, title: str, when: datetime, source: str) -> Path:
+    return _under_root(profile.root, profile.note_path.format(**_values(title, when, source, filename=True)))
+
+
+_DATE_PREFIX = re.compile(r"^\d{4}-\d{2}-\d{2}\s*-\s*")
+
+
+def known_titles(profile: Profile, limit: int = 5000) -> list[str]:
+    """Meeting names already used under the profile's note folder, most frequent first (for autocomplete).
+
+    Looks under the part of note_path before its first {placeholder}, and strips a leading "YYYY-MM-DD - ".
+    """
+    literal = profile.note_path.split("{", 1)[0]
+    base = profile.root / literal.rsplit("/", 1)[0] if "/" in literal else profile.root  # the folder part only
+    counts: dict[str, int] = {}
+    if base.is_dir():
+        for i, f in enumerate(base.rglob("*.md")):
+            if i >= limit:
+                break
+            title = _DATE_PREFIX.sub("", f.stem).strip()
+            if title:
+                counts[title] = counts.get(title, 0) + 1
+    return sorted(counts, key=lambda t: (-counts[t], t.casefold()))
+
+
+def available_headings(session: Session, profile: Profile, title: str, when: datetime) -> list[notes.Heading]:
+    """Headings in the note this export would go into (existing note, else the template)."""
+    source = source_stem(session)
+    try:
+        note = note_path_for(profile, title, when, source)
+    except (ExportError, KeyError, ValueError):
+        return []
+    if note.exists():
+        return notes.parse_headings(note.read_text())
+    template = profile.template_file()
+    if template and template.is_file():
+        text, _ = notes.apply_placeholders(template.read_text(), _values(title, when, source, filename=False), when)
+        return notes.parse_headings(text)
+    return []
+
+
 def transcript_lines(session: Session, profile: Profile) -> list[str]:
     lines = [profile.line_format.format(speaker=session.display_name(s["speaker"]), time=_ts(s["start"]), text=s["text"])
              for s in session.sections]
@@ -99,14 +144,14 @@ def plan_export(session: Session, profile: Profile, title: str, when: datetime |
                 audio: bool | None = None) -> ExportPlan:
     """Work out what an export would do. Reads the template / existing note; writes nothing."""
     when = when or recording_time(session)
-    heading = heading if heading is not None else profile.heading
+    heading = (heading if heading is not None else profile.heading) or None   # "" means: no heading, end of note
     placement = placement or profile.placement
-    source = Path(session.result.get("source", session.path.stem)).stem
+    source = source_stem(session)
     key = source.replace("--", "-")
     warnings: list[str] = []
 
     root = profile.root
-    note_path = note or _under_root(root, profile.note_path.format(**_values(title, when, source, filename=True)))
+    note_path = note or note_path_for(profile, title, when, source)
     exists = note_path.exists()
     if profile.mode == "new" and exists:
         raise ExportError(f"{note_path.name} already exists (mode is 'new'; use mode 'auto' or 'inject' to add to it)")
