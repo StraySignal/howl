@@ -40,6 +40,29 @@ Next recording, enrolled people are labelled automatically. Names you set by han
 
 Library: `~/.local/share/howl/speakers.json` (embeddings only, no audio). The result `.json` is the source of truth; md/srt/txt are re-rendered from it.
 
+## Export to notes (Obsidian or any markdown folder)
+
+An export *profile* says where a transcript goes and how it's written. Create the example, then edit it:
+
+```bash
+howl profile init                  # writes ~/.config/howl/profiles.toml with a commented example
+howl profile list                  # profiles and their modes
+howl export meeting.json -p meetings -t "Weekly T3 Meeting" --dry-run   # show what would happen, write nothing
+howl export meeting.json -p meetings -t "Weekly T3 Meeting"             # asks before writing (-y to skip)
+```
+
+What a profile controls (see the example file for every setting):
+
+- **Where the note goes:** `root` + `note_path`, e.g. `980 - Meetings/{yyyy}/{yyyy}-{mm}/{date} - {title}.md`. Folders are created as needed. `{date}` and `{time}` come from the recording's file name (`2026-09-23 10-00-34.mp4`), else its file time; `--date` overrides. Titles are cleaned of characters that can't go in a file name or that break Obsidian links.
+- **New note or existing note:** `mode = "auto"` injects into the note if it exists and otherwise creates it from `template`. `"new"` refuses to touch an existing note; `"inject"` requires one.
+- **Placement:** `heading` picks the heading to put the transcript under (`"Notes"`, or `"## Notes"` to pin the level) and `placement` is `start` (right under it), `end` (end of its section, including sub-headings) or `before` it. No heading means the end of the note.
+- **Audio:** the recording's audio is extracted to a small mono m4a (`audio_bitrate`, 48k by default; about 7 MB for 18 minutes) in `audio_dir` and embedded as `![[name.m4a]]` before or after the transcript (`audio_position`). Existing audio files are reused, never overwritten.
+- **Transcript style:** `line_format` (default `{speaker} **{time}** {text}`) inside a collapsed `> [!note]- Transcript` callout (`callout = false` for plain lines).
+
+Safety: the block is wrapped in hidden `<!-- howl:begin/end -->` comments, so exporting again after more edits *replaces* it instead of duplicating it. Changing an existing note first saves a copy in `~/.local/share/howl/backups/`; creating a note never overwrites one. `--dry-run` writes nothing.
+
+Templates: `{{title}}`, `{{date}}`, `{{time}}`, `{{source}}` and `<% moment().format("YYYY-MM-DD") %>` (filled with the recording's date) are filled in. Other Templater code can't run outside Obsidian and is copied as-is with a warning. For templates that use it, create the note in Obsidian first and export into it (inject).
+
 ## Layout
 
 `tui.py` is a thin front-end: it runs `howl transcribe` as a subprocess and streams its output (Tab completes paths; Cancel kills the run).

@@ -7,6 +7,8 @@
   howl transcribe FILE...            transcribe + diarize + auto-label known speakers
   howl show RESULT.json              who is who (talk time + sample lines)
   howl name RESULT.json LABEL NAME   name a speaker; enrolls their voice for next time
+  howl export RESULT.json -p PROFILE -t TITLE   write the transcript into a note (see README: profiles)
+  howl profile [list|show NAME|init]   manage export profiles
   howl merge RESULT.json SRC DST     fold speaker SRC into DST (same person split in two)
   howl relabel RESULT.json...        re-run library matching (after enrolling new people)
   howl speakers [list|remove NAME]   manage the speaker library
@@ -15,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from datetime import datetime
 from pathlib import Path
 
 from . import formats
@@ -110,6 +113,66 @@ def cmd_merge(args) -> int:
     return 0
 
 
+def cmd_profile(args) -> int:
+    from dataclasses import asdict
+
+    from .profiles import ProfileError, get_profile, init_example, load_profiles, profiles_path
+
+    try:
+        if args.action == "init":
+            print(f"wrote an example profile to {init_example()} (edit it for your vault)")
+        elif args.action == "show":
+            if not args.name:
+                raise SystemExit("usage: howl profile show NAME")
+            for k, v in asdict(get_profile(args.name)).items():
+                print(f"{k} = {v}")
+        else:
+            profiles = load_profiles()
+            for name, p in profiles.items():
+                print(f"{name}  ({p.mode}, {p.root})")
+            if not profiles:
+                print(f"no profiles yet; run `howl profile init` ({profiles_path()})")
+    except ProfileError as e:
+        raise SystemExit(str(e))
+    return 0
+
+
+def cmd_export(args) -> int:
+    from .export import ExportError, execute, plan_export, recording_time
+    from .profiles import ProfileError, get_profile
+
+    try:
+        session = Session(Path(args.result), Path(args.media) if args.media else None)
+        profile = get_profile(args.profile)
+        when = None
+        if args.date:  # new date, keeping the recording's time of day
+            d = datetime.strptime(args.date, "%Y-%m-%d")
+            when = recording_time(session).replace(year=d.year, month=d.month, day=d.day)
+        plan = plan_export(session, profile, args.title, when, note=Path(args.note).expanduser() if args.note else None,
+                           heading=args.heading, placement=args.placement, audio=args.audio)
+        verb = {"create": "create", "inject": "add the transcript to", "replace": "replace the earlier transcript in"}[plan.action]
+        print(f"will {verb}: {plan.note}")
+        if plan.audio_dst:
+            print(f"audio: {plan.audio_dst}" + (" (already exists, will be reused)" if plan.audio_exists else ""))
+        if plan.action != "replace" and plan.heading:
+            print(f"placement: {plan.placement} of heading {plan.heading!r}")
+        for w in plan.warnings:
+            print(f"warning: {w}")
+        shown = plan.block[:10]
+        print("--- block" + (f" (first {len(shown)} of {len(plan.block)} lines)" if len(shown) < len(plan.block) else ""))
+        print("\n".join(shown))
+        if args.dry_run:
+            return 0
+        if not args.yes and input("write this? [y/N] ").strip().lower() not in ("y", "yes"):
+            print("cancelled")
+            return 1
+        for line in execute(plan):
+            print(line)
+    except (ProfileError, ExportError, OSError, ValueError) as e:
+        raise SystemExit(str(e))
+    return 0
+
+
 def cmd_relabel(args) -> int:
     for p in args.results:
         log(f"{p}: {open_session(p).rematch(args.threshold)}")
@@ -161,6 +224,25 @@ def main(argv: list[str] | None = None) -> int:
     n.add_argument("name")
     n.add_argument("--no-enroll", action="store_true", help="rename only; don't touch the library")
     n.set_defaults(func=cmd_name)
+
+    ex = sub.add_parser("export", help="write the transcript into a note using an export profile")
+    ex.add_argument("result")
+    ex.add_argument("-p", "--profile", required=True)
+    ex.add_argument("-t", "--title", required=True, help="meeting name, used in the note and audio file names")
+    ex.add_argument("--date", help="YYYY-MM-DD (default: from the recording)")
+    ex.add_argument("--note", help="write into this exact note instead of the profile's path pattern")
+    ex.add_argument("--heading", help="heading to place the transcript under (overrides the profile)")
+    ex.add_argument("--placement", choices=["start", "end", "before"], help="where, relative to the heading")
+    ex.add_argument("--audio", action=argparse.BooleanOptionalAction, default=None, help="extract and embed the audio")
+    ex.add_argument("--media", help="original recording (if not found automatically)")
+    ex.add_argument("--dry-run", action="store_true", help="show what would happen, write nothing")
+    ex.add_argument("-y", "--yes", action="store_true", help="don't ask for confirmation")
+    ex.set_defaults(func=cmd_export)
+
+    pr = sub.add_parser("profile", help="list, show or create export profiles")
+    pr.add_argument("action", nargs="?", default="list", choices=["list", "show", "init"])
+    pr.add_argument("name", nargs="?")
+    pr.set_defaults(func=cmd_profile)
 
     mg = sub.add_parser("merge", help="merge one speaker into another")
     mg.add_argument("result")
