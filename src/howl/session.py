@@ -15,7 +15,7 @@ import numpy as np
 
 from . import formats
 from .library import DEFAULT_THRESHOLD, SpeakerLibrary
-from .transcript import split_all, upgrade_result
+from .transcript import join_sections, make_section, retext_parts, split_all, split_section, upgrade_result
 
 
 def existing_formats(json_path: Path) -> list[str]:
@@ -188,3 +188,78 @@ class Session:
             self.lib.enroll(info_dst["name"], emb[dst], source=self._key(dst))
         self.save()
         return f"merged {src} into {dst}{note}"
+
+    # ---- section editing -----------------------------------------------------------
+
+    def new_speaker(self) -> str:
+        """Create an empty speaker (no voice data) to reassign sections to; returns its label."""
+        n = 0
+        while f"SPEAKER_{n:02d}" in self.speakers:
+            n += 1
+        label = f"SPEAKER_{n:02d}"
+        self.speakers[label] = {"name": None, "score": None, "manual": False}
+        return label
+
+    def edit_text(self, index: int, text: str) -> str:
+        text = " ".join(text.split())
+        if not text:
+            return "text can't be empty"
+        sec = self.sections[index]
+        if text == sec["text"]:
+            return "no change"
+        sec["parts"] = retext_parts(sec["parts"], text)
+        self.sections[index] = make_section(sec["speaker"], sec["parts"])
+        self.save()
+        return "text updated"
+
+    def reassign(self, index: int, label: str) -> str:
+        """Give a section to another speaker. A speaker left with no sections is removed."""
+        sec = self.sections[index]
+        old = sec["speaker"]
+        if label not in self.speakers:
+            raise KeyError(label)
+        if old == label:
+            return "already that speaker"
+        sec["speaker"] = label
+        msg = f"moved to {self.display_name(label)}"
+        if not any(x["speaker"] == old for x in self.sections):
+            self.speakers.pop(old, None)
+            self.result["embeddings"].pop(old, None)
+            self.lib.unenroll_source(self._key(old))
+            msg += f"; {old} has no sections left and was removed"
+        self.save()
+        return msg
+
+    def join(self, index: int) -> str:
+        """Join a section with the one after it (same speaker) into one timecoded section."""
+        if index + 1 >= len(self.sections):
+            return "no section after this one"
+        a, b = self.sections[index], self.sections[index + 1]
+        if a["speaker"] != b["speaker"]:
+            return f"next section is {self.display_name(b['speaker'])}; reassign it first to join"
+        self.sections[index:index + 2] = [join_sections(a, b)]
+        self.save()
+        return "joined with the next section"
+
+    def join_turn(self, index: int) -> str:
+        """Join a section with every following section by the same speaker (their whole turn)."""
+        speaker, end = self.sections[index]["speaker"], index
+        while end + 1 < len(self.sections) and self.sections[end + 1]["speaker"] == speaker:
+            end += 1
+        if end == index:
+            return "nothing to join: the next section is a different speaker"
+        merged = self.sections[index]
+        for nxt in self.sections[index + 1:end + 1]:
+            merged = join_sections(merged, nxt)
+        self.sections[index:end + 1] = [merged]
+        self.save()
+        return f"joined {end - index + 1} sections"
+
+    def split(self, index: int) -> str:
+        """Split a joined section back into one section per sentence."""
+        sec = self.sections[index]
+        if len(sec["parts"]) < 2:
+            return "already a single sentence"
+        self.sections[index:index + 1] = split_section(sec)
+        self.save()
+        return f"split into {len(sec['parts'])} sections"

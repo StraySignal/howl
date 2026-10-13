@@ -151,8 +151,14 @@ class HowlApp(App):
 
     @on(Button.Pressed, "#cancel")
     def _cancel(self) -> None:
+        self._stop_child()
+
+    def _stop_child(self) -> None:
         if self._proc and self._proc.returncode is None:
             self._proc.terminate()
+
+    def on_unmount(self) -> None:
+        self._stop_child()  # quitting mid-run must not leave a transcription running in the background
 
     @on(Button.Pressed, "#view")
     def _view(self) -> None:

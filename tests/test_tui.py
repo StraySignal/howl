@@ -1,6 +1,7 @@
 """Headless tests for the TUI harness. Uses a stand-in command, so no ML models are loaded."""
 import asyncio
 import sys
+import time
 from pathlib import Path
 
 from textual.widgets import Input, Label, RichLog
@@ -81,3 +82,26 @@ def test_failure_and_cancel_are_reported(tmp_path, monkeypatch):
 
     run(go([sys.executable, "-c", "import sys; sys.exit(3)"], "Failed (exit code 3)"))
     run(go([sys.executable, "-c", "import time; time.sleep(30)"], "Cancelled", cancel=True))
+
+
+def test_quitting_mid_run_stops_the_child_process(tmp_path, monkeypatch):
+    src = tmp_path / "a.wav"
+    src.write_text("x")
+    monkeypatch.setattr(tui, "build_command", lambda *a, **k: [
+        sys.executable, "-c", "import time; time.sleep(60)"])
+    pids = []
+
+    async def go():
+        app = HowlApp(str(src))
+        async with app.run_test() as pilot:
+            await pilot.click("#start")
+            await pilot.pause(0.5)
+            pids.append(app._proc.pid)
+        # leaving the context quits the app
+
+    run(go())
+    stat = Path(f"/proc/{pids[0]}/stat")
+    deadline = time.time() + 5
+    while time.time() < deadline and stat.exists() and stat.read_text().split()[2] not in ("Z", "X"):
+        time.sleep(0.05)
+    assert not stat.exists() or stat.read_text().split()[2] in ("Z", "X"), "child still running after quit"

@@ -16,7 +16,7 @@ from textual.widgets import DataTable, Footer, Header, OptionList
 from textual.widgets.option_list import Option
 
 from .formats import _ts
-from .modals import ChoiceModal, NameModal
+from .modals import ChoiceModal, InputModal, NameModal
 from .player import Player
 from .session import Session
 
@@ -32,6 +32,11 @@ class ResultScreen(Screen):
         Binding("a", "accept", "Accept match"),
         Binding("x", "clear", "Clear name"),
         Binding("m", "merge", "Merge speaker"),
+        Binding("e", "edit", "Edit text"),
+        Binding("g", "reassign", "Reassign"),
+        Binding("j", "join", "Join next"),
+        Binding("J", "join_turn", "Join turn"),
+        Binding("u", "split", "Split"),
         Binding("r", "rematch", "Re-match"),
         Binding("f", "toggle_filter", "Filter"),
         Binding("tab", "switch_pane", "Switch pane"),
@@ -88,10 +93,11 @@ class ResultScreen(Screen):
         if table.row_count:
             table.move_cursor(row=min(row, table.row_count - 1))
 
-    def refresh_sections(self) -> None:
+    def refresh_sections(self, select: int | None = None) -> None:
+        """Rebuild the section list, staying on `select` (a section index) or else the current one."""
         listing = self.query_one("#sections", OptionList)
-        keep = None  # section to stay on across a refresh (e.g. toggling the filter)
-        if listing.highlighted is not None and listing.option_count:
+        keep = str(select) if select is not None else None
+        if keep is None and listing.highlighted is not None and listing.option_count:
             keep = listing.get_option_at_index(listing.highlighted).id
         listing.clear_options()
         options = []
@@ -109,9 +115,9 @@ class ResultScreen(Screen):
         listing.border_title = f"{len(options)} sections" + (
             f" - {self.session.display_name(self.filter_label)} only" if self.filter_label else "")
 
-    def refresh_all(self) -> None:
+    def refresh_all(self, select: int | None = None) -> None:
         self.refresh_speakers()
-        self.refresh_sections()
+        self.refresh_sections(select)
 
     # ---- what the cursor is on -----------------------------------------------------
 
@@ -226,6 +232,58 @@ class ResultScreen(Screen):
 
         self.app.push_screen(
             ChoiceModal(f"Merge {src} ({self.session.display_name(src)}) into:", options), done)
+
+    # ---- section editing -----------------------------------------------------------
+
+    def _need_section(self) -> int | None:
+        idx = self.highlighted_section()
+        if idx is None:
+            self.notify("No section selected", severity="warning")
+        return idx
+
+    def action_edit(self) -> None:
+        idx = self._need_section()
+        if idx is None:
+            return
+
+        def done(text: str | None) -> None:
+            if text is not None:
+                self.notify(self.session.edit_text(idx, text))
+                self.refresh_all(idx)
+
+        self.app.push_screen(InputModal("Edit text", self.session.sections[idx]["text"]), done)
+
+    def action_reassign(self) -> None:
+        idx = self._need_section()
+        if idx is None:
+            return
+        current = self.session.sections[idx]["speaker"]
+        options = [(f"{l}  {self.session.stats(l)['name'] or '-'}", l) for l in self.session.labels() if l != current]
+        options.append(("(new speaker)", "__new__"))
+
+        def done(choice: str | None) -> None:
+            if choice is None:
+                return
+            label = self.session.new_speaker() if choice == "__new__" else choice
+            self.notify(self.session.reassign(idx, label))
+            self.refresh_all(idx)
+
+        self.app.push_screen(ChoiceModal("Give this section to:", options), done)
+
+    def _join(self, method) -> None:
+        idx = self._need_section()
+        if idx is not None:
+            self.notify(method(idx))
+            self.refresh_all(idx)
+
+    def action_join(self) -> None:
+        self._join(self.session.join)
+
+    def action_join_turn(self) -> None:
+        self._join(self.session.join_turn)
+
+    def action_split(self) -> None:
+        self._join(self.session.split)
 
     def action_rematch(self) -> None:
         self.notify(self.session.rematch())

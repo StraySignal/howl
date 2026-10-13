@@ -100,3 +100,31 @@ def split_all(result: dict) -> None:
         for part in u.get("parts") or [{"start": u["start"], "end": u["end"], "text": u["text"]}]:
             out.append(make_section(u["speaker"], [part]))
     result["utterances"] = out
+
+
+def retext_parts(parts: list[dict], text: str) -> list[dict]:
+    """New parts for a section whose text was edited.
+
+    Same sentence count as before: keep each sentence's timing (the common typo fix).
+    Otherwise re-split the text and spread the sentences over the section's time span by length.
+    """
+    sentences = split_text(text)
+    if len(sentences) == len(parts):
+        return [{"start": p["start"], "end": p["end"], "text": s} for p, s in zip(parts, sentences)]
+    start, end = parts[0]["start"], parts[-1]["end"]
+    total, t, out = sum(len(x) for x in sentences) or 1, start, []
+    for sent in sentences:
+        d = (end - start) * len(sent) / total
+        out.append({"start": round(t, 3), "end": round(t + d, 3), "text": sent})
+        t += d
+    return out
+
+
+def join_sections(a: dict, b: dict) -> dict:
+    """One section holding the parts of `a` then `b` (same speaker; timecode of `a`)."""
+    return make_section(a["speaker"], a["parts"] + b["parts"])
+
+
+def split_section(sec: dict) -> list[dict]:
+    """One single-sentence section per part."""
+    return [make_section(sec["speaker"], [p]) for p in sec["parts"]]

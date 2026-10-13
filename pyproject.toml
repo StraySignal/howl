@@ -41,3 +41,10 @@ explicit = true
 dev = [
     "pytest>=9.1.1",
 ]
+
+[tool.pytest.ini_options]
+filterwarnings = [
+    # asyncio subprocess transports from finished runs are finalised after pytest closes the
+    # event loop; harmless noise (the child has already exited), attributed to a random later test
+    "ignore:Exception ignored in.*BaseSubprocessTransport:pytest.PytestUnraisableExceptionWarning",
+]

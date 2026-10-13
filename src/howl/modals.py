@@ -10,16 +10,16 @@ from textual.widgets import Button, Input, Label, OptionList
 from textual.widgets.option_list import Option
 
 
-class NameModal(ModalScreen[str | None]):
-    """Ask for a speaker's name. Dismisses with the text, or None if cancelled.
+class InputModal(ModalScreen[str | None]):
+    """Ask for one line of text (a speaker's name, an edited sentence). Dismisses with the text, or None.
 
     Names already in the speaker library autocomplete (Tab or right arrow accepts), so the
     same person is spelled the same way every time and their voice samples stay together.
     """
     BINDINGS = [("escape", "cancel", "Cancel")]
     CSS = """
-    NameModal { align: center middle; }
-    #dialog { width: 60; height: auto; border: round $primary; background: $surface; padding: 1 2; }
+    InputModal { align: center middle; }
+    #dialog { width: 80; max-width: 95%; height: auto; border: round $primary; background: $surface; padding: 1 2; }
     #dialog Horizontal { height: auto; margin-top: 1; }
     #dialog Button { margin-right: 2; }
     """
@@ -50,6 +50,9 @@ class NameModal(ModalScreen[str | None]):
     @on(Button.Pressed, "#cancel")
     def action_cancel(self) -> None:
         self.dismiss(None)
+
+
+NameModal = InputModal  # same dialog; the old name reads better where it asks for a name
 
 
 class ChoiceModal(ModalScreen[str | None]):

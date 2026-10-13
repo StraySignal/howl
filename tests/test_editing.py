@@ -1,0 +1,221 @@
+"""Section editing: edit text, reassign, join / split. Session logic and the viewer keys."""
+import asyncio
+import json
+
+import numpy as np
+import pytest
+from textual.widgets import OptionList
+
+from howl.library import SpeakerLibrary
+from howl.modals import ChoiceModal, InputModal
+from howl.session import Session
+from howl.tui import HowlApp
+from howl.viewer import ResultScreen
+from howl.transcript import make_section
+
+
+def sec(start, end, speaker, *sentences):
+    """A section with one part per sentence, times spread evenly."""
+    step = (end - start) / len(sentences)
+    parts = [{"start": start + i * step, "end": start + (i + 1) * step, "text": t} for i, t in enumerate(sentences)]
+    return make_section(speaker, parts)
+
+
+def make_result() -> dict:
+    return {
+        "source": "meeting.mp4", "model": "small", "language": "en",
+        "speakers": {"SPEAKER_00": {"name": None, "score": None, "manual": False},
+                     "SPEAKER_01": {"name": None, "score": None, "manual": False}},
+        "embeddings": {"SPEAKER_00": [1.0, 0.0], "SPEAKER_01": [0.0, 1.0]},
+        "utterances": [
+            sec(0.0, 2.0, "SPEAKER_00", "Hello there."),            # 0
+            sec(2.0, 4.0, "SPEAKER_00", "How are you?"),            # 1
+            sec(4.0, 5.0, "SPEAKER_00", "Fine thanks."),            # 2
+            sec(5.0, 6.0, "SPEAKER_01", "Yeah."),                   # 3
+            sec(6.0, 8.0, "SPEAKER_00", "Right."),                  # 4
+        ],
+    }
+
+
+@pytest.fixture
+def result_file(tmp_path):
+    p = tmp_path / "meeting.json"
+    p.write_text(json.dumps(make_result()))
+    return p
+
+
+# ---- edit text ---------------------------------------------------------------------
+
+def test_edit_text_same_sentence_count_keeps_timings(result_file):
+    s = Session(result_file)
+    assert s.edit_text(0, "  Hello,   there! ") == "text updated"
+    assert s.sections[0]["text"] == "Hello, there!"
+    assert (s.sections[0]["parts"][0]["start"], s.sections[0]["parts"][0]["end"]) == (0.0, 2.0)
+    assert Session(result_file).sections[0]["text"] == "Hello, there!"           # saved
+
+
+def test_edit_text_changing_sentence_count_respreads_timing(result_file):
+    s = Session(result_file)
+    s.edit_text(0, "Hello there. And welcome.")
+    parts = s.sections[0]["parts"]
+    assert [p["text"] for p in parts] == ["Hello there.", "And welcome."]
+    assert parts[0]["start"] == 0.0 and abs(parts[-1]["end"] - 2.0) < 0.01 and parts[0]["end"] < parts[1]["end"]
+
+
+def test_edit_text_empty_or_unchanged_does_nothing(result_file):
+    s = Session(result_file)
+    assert s.edit_text(0, "   ") == "text can't be empty"
+    assert s.edit_text(0, "Hello there.") == "no change"
+    assert not (result_file.parent / "meeting.json.orig").exists()               # nothing was saved
+
+
+# ---- reassign ----------------------------------------------------------------------
+
+def test_reassign_moves_section(result_file):
+    s = Session(result_file)
+    assert s.reassign(3, "SPEAKER_00") .startswith("moved to SPEAKER_00")
+    assert s.sections[3]["speaker"] == "SPEAKER_00" and "SPEAKER_01" not in s.labels()   # 01 had only that one
+    assert s.reassign(0, "SPEAKER_00") == "already that speaker"
+
+
+def test_reassign_removing_last_section_drops_speaker_and_its_library_sample(result_file):
+    s = Session(result_file)
+    s.rename("SPEAKER_01", "Bob")
+    assert SpeakerLibrary().names() == ["Bob"]
+    msg = s.reassign(3, "SPEAKER_00")
+    assert "SPEAKER_01 has no sections left and was removed" in msg
+    assert SpeakerLibrary().names() == [] and "SPEAKER_01" not in s.result["embeddings"]
+
+
+def test_reassign_to_new_speaker_has_no_voice_data(result_file):
+    s = Session(result_file)
+    label = s.new_speaker()
+    assert label == "SPEAKER_02"
+    s.reassign(1, label)
+    assert s.sections[1]["speaker"] == "SPEAKER_02" and not s.stats(label)["has_voice"]
+    assert "not enrolled" in s.rename(label, "Carol")
+
+
+# ---- join / split ------------------------------------------------------------------
+
+def test_join_merges_parts_under_first_timecode(result_file):
+    s = Session(result_file)
+    assert s.join(0) == "joined with the next section"
+    j = s.sections[0]
+    assert j["text"] == "Hello there. How are you?" and j["start"] == 0.0 and j["end"] == 4.0
+    assert [p["text"] for p in j["parts"]] == ["Hello there.", "How are you?"]
+    assert len(s.sections) == 4
+    md = (result_file.parent / "meeting.md").read_text() if (result_file.parent / "meeting.md").exists() else ""
+    assert md == "" or md.count("Hello there.") == 1
+
+
+def test_join_refuses_different_speaker_and_end_of_list(result_file):
+    s = Session(result_file)
+    assert "next section is SPEAKER_01" in s.join(2)
+    assert s.join(4) == "no section after this one"
+    assert len(s.sections) == 5 and not (result_file.parent / "meeting.json.orig").exists()
+
+
+def test_join_turn_stops_at_speaker_change(result_file):
+    s = Session(result_file)
+    assert s.join_turn(0) == "joined 3 sections"
+    assert s.sections[0]["text"] == "Hello there. How are you? Fine thanks." and s.sections[0]["end"] == 5.0
+    assert [x["speaker"] for x in s.sections] == ["SPEAKER_00", "SPEAKER_01", "SPEAKER_00"]
+    assert "different speaker" in s.join_turn(0)
+
+
+def test_split_restores_sentences_and_roundtrips(result_file):
+    s = Session(result_file)
+    before = [(x["start"], x["end"], x["text"]) for x in s.sections]
+    s.join_turn(0)
+    assert s.split(0) == "split into 3 sections"
+    assert [(x["start"], x["end"], x["text"]) for x in s.sections] == before
+    assert s.split(0) == "already a single sentence"
+
+
+def test_output_files_follow_edits(result_file):
+    (result_file.parent / "meeting.md").write_text("x")        # an existing rendering gets refreshed on save
+    s = Session(result_file)
+    s.join_turn(0)
+    md = (result_file.parent / "meeting.md").read_text()
+    assert md.count("**SPEAKER_00**") == 2 and "Hello there. How are you? Fine thanks." in md
+
+
+# ---- viewer keys -------------------------------------------------------------------
+
+def drive(js, steps):
+    async def go():
+        app = HowlApp(str(js))
+        async with app.run_test(size=(120, 30)) as pilot:
+            await pilot.pause()
+            assert isinstance(app.screen, ResultScreen)
+            await steps(app, app.screen, pilot)
+    asyncio.run(go())
+
+
+def texts(screen):
+    return [x["text"] for x in screen.session.sections]
+
+
+def test_viewer_edit_text(result_file):
+    async def steps(app, screen, pilot):
+        await pilot.press("e")
+        await pilot.pause()
+        assert isinstance(app.screen, InputModal) and app.screen.value == "Hello there."
+        await pilot.press("end", "ctrl+u", *"Hi all.", "enter")   # ctrl+u clears back to the line start
+        await pilot.pause()
+        assert texts(screen)[0] == "Hi all." and isinstance(app.screen, ResultScreen)
+    drive(result_file, steps)
+
+
+def test_viewer_join_split_and_selection_follows(result_file):
+    async def steps(app, screen, pilot):
+        await pilot.press("down")                        # on section 1
+        await pilot.press("j")
+        await pilot.pause()
+        assert texts(screen)[1] == "How are you? Fine thanks." and len(texts(screen)) == 4
+        assert screen.highlighted_section() == 1         # still on the joined section
+        await pilot.press("u")
+        await pilot.pause()
+        assert len(texts(screen)) == 5 and screen.highlighted_section() == 1
+        await pilot.press("up", "J")                     # whole turn from section 0
+        await pilot.pause()
+        assert texts(screen)[0] == "Hello there. How are you? Fine thanks." and len(texts(screen)) == 3
+        assert screen.query_one("#sections", OptionList).option_count == 3
+    drive(result_file, steps)
+
+
+def test_viewer_join_into_other_speaker_is_refused(result_file):
+    async def steps(app, screen, pilot):
+        await pilot.press("down", "down", "j")           # section 2 is followed by SPEAKER_01's
+        await pilot.pause()
+        assert len(texts(screen)) == 5 and any("reassign it first" in n.message for n in app._notifications)
+    drive(result_file, steps)
+
+
+def test_viewer_reassign_to_new_speaker(result_file):
+    async def steps(app, screen, pilot):
+        await pilot.press("down", "down", "down")        # SPEAKER_01's "Yeah."
+        await pilot.press("g")
+        await pilot.pause()
+        assert isinstance(app.screen, ChoiceModal)
+        assert [o.id for o in app.screen.query_one(OptionList).options] == ["SPEAKER_00", "__new__"]
+        await pilot.press("down", "enter")               # "(new speaker)"
+        await pilot.pause()
+        assert screen.session.sections[3]["speaker"] == "SPEAKER_02"
+        assert screen.session.labels() == ["SPEAKER_00", "SPEAKER_02"]   # SPEAKER_01 had only that section
+    drive(result_file, steps)
+
+
+def test_viewer_reassign_to_existing_speaker_and_cancel(result_file):
+    async def steps(app, screen, pilot):
+        await pilot.press("down", "down", "down", "g")
+        await pilot.pause()
+        await pilot.press("escape")
+        await pilot.pause()
+        assert screen.session.sections[3]["speaker"] == "SPEAKER_01"     # cancelled: unchanged
+        await pilot.press("g", "enter")                                  # first option: SPEAKER_00
+        await pilot.pause()
+        assert screen.session.sections[3]["speaker"] == "SPEAKER_00"
+        assert screen.highlighted_section() == 3
+    drive(result_file, steps)

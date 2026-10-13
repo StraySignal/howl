@@ -2,7 +2,7 @@
 
   howl                               open the interactive TUI
   howl tui [FILE]                    same; FILE pre-fills the form, or opens a result .json
-                                     (p play, n name, a accept, x clear, m merge, r re-match)
+                                     (p play, n name, a accept, m merge speakers, e edit, g reassign, j/J join, u split)
   howl FILE...                       shorthand for `howl transcribe FILE...`
   howl transcribe FILE...            transcribe + diarize + auto-label known speakers
   howl show RESULT.json              who is who (talk time + sample lines)
