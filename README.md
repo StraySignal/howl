@@ -29,11 +29,12 @@ howl tui meeting.json --media ~/rec/meeting.mp4      # if the original recording
 howl meeting.mp4                                     # same as `howl transcribe`; writes meeting.json/.md/.srt next to the file
 howl show meeting.json                      # who is SPEAKER_00 / _01 ...
 howl name meeting.json SPEAKER_01 "Alice"   # names them and enrolls their voice
+howl merge meeting.json SPEAKER_03 SPEAKER_01       # fold SPEAKER_03 into SPEAKER_01
 howl relabel old1.json old2.json            # apply new library entries to older results
 howl speakers                               # list library; `speakers remove NAME` to drop one
 ```
 
-In the result viewer: `p` plays the highlighted section (with the speakers table focused, a sample of that speaker), `s` stops, `n` names a speaker (names from your library autocomplete), `a` accepts an auto-match, `x` marks a speaker as not-that-person, `r` re-runs library matching, `f` filters to one speaker, `Tab` switches pane, `Esc` goes back. Playback needs `ffplay` (part of ffmpeg). The first edit to a result saves the untouched original as `<name>.json.orig`.
+In the result viewer: `p` plays the highlighted section (with the speakers table focused, a sample of that speaker), `s` stops, `n` names a speaker (names from your library autocomplete), `a` accepts an auto-match, `x` marks a speaker as not-that-person, `m` merges a speaker into another (same person split in two; voices are averaged by talk time), `r` re-runs library matching, `f` filters to one speaker, `Tab` switches pane, `Esc` goes back. Playback needs `ffplay` (part of ffmpeg). The first edit to a result saves the untouched original as `<name>.json.orig`.
 
 Next recording, enrolled people are labelled automatically. Names you set by hand are never overwritten by auto-matching. Enrolling the same person from several recordings improves matching. Each voice sample remembers which result and speaker it came from, so renaming or clearing a speaker replaces or removes exactly that sample (`speakers remove NAME` drops a whole person).
 

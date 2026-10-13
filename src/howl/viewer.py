@@ -16,7 +16,7 @@ from textual.widgets import DataTable, Footer, Header, OptionList
 from textual.widgets.option_list import Option
 
 from .formats import _ts
-from .modals import NameModal
+from .modals import ChoiceModal, NameModal
 from .player import Player
 from .session import Session
 
@@ -31,6 +31,7 @@ class ResultScreen(Screen):
         Binding("n", "name", "Name speaker"),
         Binding("a", "accept", "Accept match"),
         Binding("x", "clear", "Clear name"),
+        Binding("m", "merge", "Merge speaker"),
         Binding("r", "rematch", "Re-match"),
         Binding("f", "toggle_filter", "Filter"),
         Binding("tab", "switch_pane", "Switch pane"),
@@ -201,6 +202,30 @@ class ResultScreen(Screen):
         if (label := self._need_speaker()):
             self.notify(self.session.clear_name(label))
             self.refresh_all()
+
+    def action_merge(self) -> None:
+        src = self._need_speaker()
+        if src is None:
+            return
+        others = [l for l in self.session.labels() if l != src]
+        if not others:
+            self.notify("Only one speaker, nothing to merge into", severity="warning")
+            return
+        options = []
+        for l in others:
+            s = self.session.stats(l)
+            options.append((f"{l}  {s['name'] or '-'}  ({s['talk'] / 60:.1f} min, {s['turns']} sections)", l))
+
+        def done(dst: str | None) -> None:
+            if dst is None:
+                return
+            if self.filter_label == src:
+                self.filter_label = dst
+            self.notify(self.session.merge(src, dst))
+            self.refresh_all()
+
+        self.app.push_screen(
+            ChoiceModal(f"Merge {src} ({self.session.display_name(src)}) into:", options), done)
 
     def action_rematch(self) -> None:
         self.notify(self.session.rematch())

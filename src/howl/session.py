@@ -11,6 +11,8 @@ import json
 import shutil
 from pathlib import Path
 
+import numpy as np
+
 from . import formats
 from .library import DEFAULT_THRESHOLD, SpeakerLibrary
 from .transcript import split_all, upgrade_result
@@ -151,3 +153,38 @@ class Session:
         if changed:
             self.save()
         return f"re-matched: {len(changed)} speaker{'s' if len(changed) != 1 else ''} changed"
+
+    def merge(self, src: str, dst: str) -> str:
+        """Fold speaker `src` into `dst` (one person that diarization split in two).
+
+        Sections move to `dst`; the two voices are averaged, weighted by how much each spoke.
+        `dst` keeps its own name and only takes `src`'s if it had none. A hand-named `dst` gets its
+        library sample refreshed with the combined voice, and `src`'s sample is removed.
+        """
+        if src == dst:
+            return "pick a different speaker"
+        if src not in self.speakers or dst not in self.speakers:
+            raise KeyError(src if src not in self.speakers else dst)
+        talk = {l: max(self.stats(l)["talk"], 1e-6) for l in (src, dst)}
+        emb = self.result["embeddings"]
+        voices = [(np.asarray(emb[l], float), talk[l]) for l in (src, dst) if l in emb]
+        for sec in self.sections:
+            if sec["speaker"] == src:
+                sec["speaker"] = dst
+        self.lib.unenroll_source(self._key(src))
+        info_src = self.speakers.pop(src)
+        info_dst = self.speakers[dst]
+        emb.pop(src, None)
+        if voices:
+            # average the unit-length voices so a long speaker doesn't dominate by vector length alone
+            total = sum(w for _, w in voices)
+            emb[dst] = (sum(v / (np.linalg.norm(v) or 1.0) * w for v, w in voices) / total).tolist()
+        note = ""
+        if not info_dst.get("name") and info_src.get("name"):
+            info_dst.update(name=info_src["name"], score=info_src.get("score"), manual=info_src.get("manual", False))
+        elif info_src.get("name") and info_src["name"] != info_dst.get("name"):
+            note = f" (kept the name {info_dst['name']}, dropped {info_src['name']})"
+        if info_dst.get("manual") and info_dst.get("name") and dst in emb:
+            self.lib.enroll(info_dst["name"], emb[dst], source=self._key(dst))
+        self.save()
+        return f"merged {src} into {dst}{note}"

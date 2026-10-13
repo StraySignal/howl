@@ -2,11 +2,12 @@
 
   howl                               open the interactive TUI
   howl tui [FILE]                    same; FILE pre-fills the form, or opens a result .json
-                                     (p play, n name speaker, a accept match, x clear, r re-match)
+                                     (p play, n name, a accept, x clear, m merge, r re-match)
   howl FILE...                       shorthand for `howl transcribe FILE...`
   howl transcribe FILE...            transcribe + diarize + auto-label known speakers
   howl show RESULT.json              who is who (talk time + sample lines)
   howl name RESULT.json LABEL NAME   name a speaker; enrolls their voice for next time
+  howl merge RESULT.json SRC DST     fold speaker SRC into DST (same person split in two)
   howl relabel RESULT.json...        re-run library matching (after enrolling new people)
   howl speakers [list|remove NAME]   manage the speaker library
 """
@@ -100,6 +101,15 @@ def cmd_name(args) -> int:
     return 0
 
 
+def cmd_merge(args) -> int:
+    session = open_session(args.result)
+    for label in (args.src, args.dst):
+        if label not in session.speakers:
+            raise SystemExit(f"no speaker {label!r}; have: {', '.join(session.speakers)}")
+    log(session.merge(args.src, args.dst))
+    return 0
+
+
 def cmd_relabel(args) -> int:
     for p in args.results:
         log(f"{p}: {open_session(p).rematch(args.threshold)}")
@@ -151,6 +161,12 @@ def main(argv: list[str] | None = None) -> int:
     n.add_argument("name")
     n.add_argument("--no-enroll", action="store_true", help="rename only; don't touch the library")
     n.set_defaults(func=cmd_name)
+
+    mg = sub.add_parser("merge", help="merge one speaker into another")
+    mg.add_argument("result")
+    mg.add_argument("src", help="speaker to fold away, e.g. SPEAKER_03")
+    mg.add_argument("dst", help="speaker to keep, e.g. SPEAKER_01")
+    mg.set_defaults(func=cmd_merge)
 
     r = sub.add_parser("relabel", help="re-apply the speaker library to existing results")
     r.add_argument("results", nargs="+")
