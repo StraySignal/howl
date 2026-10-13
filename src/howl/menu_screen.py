@@ -27,6 +27,7 @@ class MenuItem:
 
 # Order matters: this is the order on screen.
 ITEMS = [
+    MenuItem("t", "Transcribe a recording", "one file: choose where it goes", "transcribe"),
     MenuItem("q", "Transcribe many", "a batch, per-file folders and profiles", "queue"),
     MenuItem("o", "Open a transcript…", "pick one from disk to edit or export", "open"),
     MenuItem("?", "Help", "keys, and where the documentation is", "help"),
@@ -116,6 +117,10 @@ class MenuScreen(Screen):
 
     def run(self, action: str) -> None:
         getattr(self, f"go_{action}")()
+
+    def go_transcribe(self) -> None:
+        from .transcribe_screen import TranscribeScreen
+        self.app.push_screen(TranscribeScreen())
 
     def go_queue(self) -> None:
         from .queue_screen import QueueScreen

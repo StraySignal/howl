@@ -23,6 +23,10 @@ def run(coro):
     return asyncio.run(coro)
 
 
+def queue_line(app):
+    return next(l for l in menu_lines(app) if "Transcribe many" in l)
+
+
 def menu_lines(app):
     m = app.screen.query_one("#menu", OptionList)
     return [m.get_option_at_index(i).prompt.plain for i in range(m.option_count)]
@@ -215,11 +219,11 @@ def test_jobs_keep_running_in_the_background_and_the_queue_screen_shows_them_whe
             await pilot.pause(0.5)
             await pilot.press("escape")                                           # leave the queue screen while it runs
             await pilot.pause()
-            assert isinstance(app.screen, MenuScreen) and "running" in menu_lines(app)[0]      # the menu shows live status
+            assert isinstance(app.screen, MenuScreen) and "running" in queue_line(app)         # the menu shows live status
             assert app.listeners == [app.screen]                                  # the queue screen unregistered itself
             await asyncio.wait_for(app.queue._task, 20)
             await pilot.pause()
-            assert "1 done" in menu_lines(app)[0]
+            assert "1 done" in queue_line(app)
             await pilot.press("q")                                                # back in: the finished job is already listed
             await pilot.pause()
             table = app.screen.query_one("#jobs", DataTable)

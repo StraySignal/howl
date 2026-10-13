@@ -10,7 +10,7 @@ from pathlib import Path
 
 from textual.app import App
 
-from .jobqueue import DONE, QUEUED, RUNNING, Job, JobQueue
+from .jobqueue import DEFAULT_FORMATS, DONE, QUEUED, RUNNING, Job, JobQueue
 from .menu_screen import MenuScreen
 from .modals import ChoiceModal
 from .queue_screen import QueueScreen
@@ -32,8 +32,7 @@ class HowlApp(App):
         self._start = start
         self.listeners: list = []   # screens that want to hear about queue changes (they register themselves)
         # the command is looked up at call time so tests can swap build_command
-        self.queue = JobQueue(lambda j: build_command(j.src, j.out_dir, j.model, j.language),
-                              on_change=self._job_changed, on_log=self._job_log, after=self._after_job)
+        self.queue = JobQueue(self._command, on_change=self._job_changed, on_log=self._job_log, after=self._after_job)
 
     def on_mount(self) -> None:
         self.push_screen(MenuScreen())
@@ -45,6 +44,18 @@ class HowlApp(App):
 
     def on_unmount(self) -> None:
         self.queue.stop()  # quitting mid-run must not leave a transcription running in the background
+
+    def _command(self, job: Job) -> list[str]:
+        """The command for a job. Options are only passed when they differ from the defaults, so a plain
+        four-argument `build_command` (as tests substitute) keeps working."""
+        extra: dict = {}
+        if job.formats != DEFAULT_FORMATS:
+            extra["formats"] = job.formats
+        if job.min_speakers:
+            extra["min_speakers"] = job.min_speakers
+        if job.max_speakers:
+            extra["max_speakers"] = job.max_speakers
+        return build_command(job.src, job.out_dir, job.model, job.language, **extra)   # looked up at call time: tests swap it
 
     # ---- shared actions ------------------------------------------------------------
 

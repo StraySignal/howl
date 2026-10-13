@@ -36,6 +36,7 @@ For a recording called `meeting.mp4`, in the same folder (or the output folder y
 | `meeting.md` | A readable transcript |
 | `meeting.srt` | Subtitles, if you want them |
 | `meeting.json.orig` | Appears the first time you edit: an untouched copy of what Howl originally produced |
+| `meeting.json.previous` | Appears if you transcribe the same recording again: the earlier result, with your naming and edits, kept instead of overwritten |
 
 You edit the `.json` (through the viewer); the `.md` and `.srt` are re-written automatically after each edit. Don't edit the `.md` by hand, because the next edit regenerates it.
 

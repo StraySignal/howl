@@ -112,3 +112,17 @@ def test_running_again_replaces_the_block_instead_of_duplicating_it(env, capsys)
     assert "replaced the earlier transcript" in capsys.readouterr().err
     (note,) = (vault / "Meetings").iterdir()
     assert note.read_text().count("howl:begin") == 1
+
+
+def test_retranscribing_keeps_the_earlier_result_instead_of_destroying_it(env, capsys):
+    vault, rec, calls = env
+    target = str(rec / "plain.wav")
+    assert main(["transcribe", target]) == 0
+    first = (rec / "plain.json").read_text()
+    assert not (rec / "plain.json.previous").exists()                  # nothing to keep the first time
+    (rec / "plain.json").write_text(first.replace('"SPEAKER_00"', '"SPEAKER_00"') + " ")   # stand-in for the user's edits
+    edited = (rec / "plain.json").read_text()
+    capsys.readouterr()
+    assert main(["transcribe", target]) == 0
+    assert (rec / "plain.json.previous").read_text() == edited          # the edited version survived
+    assert "kept the earlier result as plain.json.previous" in capsys.readouterr().err
