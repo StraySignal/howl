@@ -18,13 +18,17 @@ def transcribe_words(wav: Path, model_name: str, language: str | None, progress:
 
     Word-level timestamps let us split a segment where the speaker changes.
     """
+    import soundfile
     from faster_whisper import WhisperModel
 
     progress(f"loading whisper model '{model_name}'")
     model = WhisperModel(model_name, device="cpu", compute_type="int8",
                          cpu_threads=os.cpu_count() or 4)
+    # Pass the already-decoded 16 kHz mono samples; avoids faster-whisper's PyAV decode path,
+    # which breaks against newer PyAV releases.
+    audio, _ = soundfile.read(str(wav), dtype="float32")
     segments, info = model.transcribe(
-        str(wav), language=language, word_timestamps=True,
+        audio, language=language, word_timestamps=True,
         vad_filter=True, beam_size=5,
     )
     progress(f"transcribing (language={info.language}, duration={info.duration:.0f}s)")
