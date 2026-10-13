@@ -141,3 +141,7 @@ Results are split into one section per sentence by default; joining sections giv
 ```bash
 uv run pytest
 ```
+
+## For contributors and AI agents
+
+See [docs/agents/AGENTS.md](docs/agents/AGENTS.md): how to set up, test and extend Howl, the conventions, the gotchas, and what is and isn't verified.
