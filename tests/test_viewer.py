@@ -110,13 +110,13 @@ def test_view_button_opens_result_after_run(result_file, monkeypatch):
     media.write_text("x")
 
     async def go():
-        app = HowlApp()
+        app = HowlApp(start="queue")
         async with app.run_test(size=(120, 30)) as pilot:
-            app.query_one("#input", Input).value = str(media)
+            app.screen.query_one("#input", Input).value = str(media)
             await pilot.click("#add")
             await asyncio.wait_for(app.queue._task, 20)
             await pilot.pause()
-            assert not app.query_one("#view").disabled
+            assert not app.screen.query_one("#view").disabled
             await pilot.click("#view")
             await pilot.pause()
             assert isinstance(app.screen, ResultScreen)

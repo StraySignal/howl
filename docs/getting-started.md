@@ -4,7 +4,7 @@ This takes you from a recording to a named, tidied transcript. It assumes Howl i
 
 ## 1. Transcribe a recording
 
-**With the interactive screen** (easiest): run `howl`, type or paste the path to a recording into **File or folder**, and press **Enter**. As you type, a grey suggestion appears; press the **right arrow** to accept it. The job appears in the list and starts running; select it to watch its log. When its status turns green (`done`), select it and press **Enter** (or click **View result**) to open it.
+**With the interactive screen** (easiest): run `howl` to open the main menu, choose **Transcribe many** (press **q**), type or paste the path to a recording into **File or folder**, and press **Enter**. As you type, a grey suggestion appears; press the **right arrow** to accept it. The job appears in the list and starts running; select it to watch its log. When its status turns green (`done`), select it and press **Enter** (or click **View result**) to open it.
 
 **From the command line:**
 
@@ -41,7 +41,7 @@ You'll see the speakers on the left (with how long each talked and how many turn
 
 If the original recording has moved, pressing **p** opens the file browser so you can pick it; Howl plays it and **remembers the choice** in the transcript. **L** re-points it at a different file at any time. (`howl tui meeting.json --media PATH` still works.)
 
-To open a transcript you made earlier, click **Open result…** on the queue screen.
+To open a transcript you made earlier, choose **Open a transcript…** (press **o**) on the main menu.
 
 ## 3. Name the speakers
 

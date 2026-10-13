@@ -57,16 +57,16 @@ async def finish(app, pilot):
 
 
 def cell(app, job_id, col):
-    return app.query_one("#jobs", DataTable).get_cell(str(job_id), col)
+    return app.screen.query_one("#jobs", DataTable).get_cell(str(job_id), col)
 
 
 def test_full_flow_browse_set_a_profile_for_all_and_notes_appear_in_the_vault(setup):
     vault, rec, out, names = setup
 
     async def go():
-        app = HowlApp()
+        app = HowlApp(start="queue")
         async with app.run_test(size=(120, 36)) as pilot:
-            app.query_one("#input", Input).value = str(rec)
+            app.screen.query_one("#input", Input).value = str(rec)
             await pilot.click("#browse-in")
             await pilot.pause()
             assert isinstance(app.screen, BrowserScreen)
@@ -108,7 +108,7 @@ def test_a_failed_export_is_reported_but_the_transcription_and_the_queue_are_fin
     vault, rec, out, names = setup
 
     async def go():
-        app = HowlApp()
+        app = HowlApp(start="queue")
         async with app.run_test(size=(120, 36)) as pilot:
             a = app.queue.add(rec / names[0], out, "small", None, "broken", "Doomed")      # profile whose template doesn't exist
             b = app.queue.add(rec / names[1], out, "small", None, "meetings", "Fine")
@@ -125,7 +125,7 @@ def test_the_export_state_is_visible_while_it_waits_and_runs(setup):
     vault, rec, out, names = setup
 
     async def go():
-        app = HowlApp()
+        app = HowlApp(start="queue")
         async with app.run_test(size=(120, 36)) as pilot:
             job = app.queue.add(rec / names[0], out, "small", None, "meetings", "Waiting")
             app._job_changed(job)
@@ -151,9 +151,9 @@ def test_enter_in_a_dialogs_text_box_does_not_trigger_add_to_queue(setup):
     vault, rec, out, names = setup
 
     async def go():
-        app = HowlApp()
+        app = HowlApp(start="queue")
         async with app.run_test(size=(120, 36)) as pilot:
-            app.query_one("#input", Input).value = str(rec)               # the main form still holds a path
+            app.screen.query_one("#input", Input).value = str(rec)               # the main form still holds a path
             await pilot.click("#browse-in")
             await pilot.pause()
             await pilot.press("a", "enter")
@@ -179,7 +179,7 @@ def test_cancel_on_other_screens_does_not_cancel_the_running_transcription(setup
         f"import time; print('wrote {out}/{src.stem}.json (+md)'); time.sleep(30 if 'plain' in '{src.name}' else 0)"])
 
     async def go():
-        app = HowlApp()
+        app = HowlApp(start="queue")
         async with app.run_test(size=(120, 36)) as pilot:
             done = app.queue.add(rec / names[0], out, "small", None)
             slow = app.queue.add(rec / "plain.wav", out, "small", None)
@@ -190,7 +190,7 @@ def test_cancel_on_other_screens_does_not_cancel_the_running_transcription(setup
                 await pilot.pause(0.05)
             assert done.status == "done" and slow.status == "running"
             # 1. the batch screen's Cancel
-            app.query_one("#input", Input).value = str(rec)
+            app.screen.query_one("#input", Input).value = str(rec)
             await pilot.click("#browse-in")
             await pilot.pause()
             await pilot.press("a", "enter")
@@ -200,7 +200,7 @@ def test_cancel_on_other_screens_does_not_cancel_the_running_transcription(setup
             await pilot.pause()
             assert slow.status == "running" and len(app.queue.jobs) == 2
             # 2. the export screen's Cancel, reached the way a user would: open a finished result, press E
-            app.query_one("#jobs", DataTable).move_cursor(row=0)
+            app.screen.query_one("#jobs", DataTable).move_cursor(row=0)
             await pilot.pause()
             await pilot.click("#view")
             await pilot.pause()

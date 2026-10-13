@@ -34,8 +34,8 @@ def touch(folder: Path, *names) -> list[Path]:
 
 
 async def add(app, pilot, path, out=""):
-    app.query_one("#input", Input).value = str(path)
-    app.query_one("#output", Input).value = str(out)
+    app.screen.query_one("#input", Input).value = str(path)
+    app.screen.query_one("#output", Input).value = str(out)
     await pilot.click("#add")
     await pilot.pause(0.3)   # a Button ignores clicks for ~0.2 s after a press (its "active" effect)
 
@@ -47,15 +47,15 @@ async def finish(app, pilot):
 
 
 def cell(app, job_id, col):
-    return app.query_one("#jobs", DataTable).get_cell(str(job_id), col)
+    return app.screen.query_one("#jobs", DataTable).get_cell(str(job_id), col)
 
 
 def log_lines(app):
-    return [l.text for l in app.query_one("#log", RichLog).lines]
+    return [l.text for l in app.screen.query_one("#log", RichLog).lines]
 
 
 def error_text(app):
-    return str(app.query_one("#error", Label).render())
+    return str(app.screen.query_one("#error", Label).render())
 
 
 def test_build_command_minimal_and_full():
@@ -80,7 +80,7 @@ def test_bad_paths_show_an_error_and_add_nothing(tmp_path):
     (tmp_path / "plain.txt").write_text("x")
 
     async def go():
-        app = HowlApp()
+        app = HowlApp(start="queue")
         async with app.run_test() as pilot:
             await add(app, pilot, tmp_path / "nope.mp4")
             assert "Not found" in error_text(app) and not app.queue.jobs
@@ -96,15 +96,15 @@ def test_added_file_runs_and_streams_into_the_table_and_log(tmp_path, monkeypatc
     src, = touch(tmp_path, "a.wav")
 
     async def go():
-        app = HowlApp()
+        app = HowlApp(start="queue")
         async with app.run_test() as pilot:
             await add(app, pilot, src)
-            assert app.query_one("#input", Input).value == ""                # cleared, ready for the next one
+            assert app.screen.query_one("#input", Input).value == ""                # cleared, ready for the next one
             await finish(app, pilot)
             assert cell(app, 1, "status").plain == "done" and cell(app, 1, "file") == "a.wav"
             assert log_lines(app) == ["== a.wav", "wrote /out/a.wav.json (+md)"]
-            assert "1 done" in app.sub_title
-            assert not app.query_one("#view", Button).disabled and app.query_one("#cancel", Button).disabled
+            assert "1 done" in app.screen.sub_title
+            assert not app.screen.query_one("#view", Button).disabled and app.screen.query_one("#cancel", Button).disabled
     run(go())
 
 
@@ -113,7 +113,7 @@ def test_a_folder_adds_its_recordings_and_skips_already_transcribed(tmp_path, mo
     touch(tmp_path, "b.mp4", "a.wav", "notes.txt", "done.m4a", "done.json")
 
     async def go():
-        app = HowlApp()
+        app = HowlApp(start="queue")
         async with app.run_test() as pilot:
             await add(app, pilot, tmp_path)
             await finish(app, pilot)
@@ -128,14 +128,14 @@ def test_jobs_run_in_order_and_selecting_a_row_shows_that_jobs_log(tmp_path, mon
     a, b = touch(tmp_path, "a.wav", "b.wav")
 
     async def go():
-        app = HowlApp()
+        app = HowlApp(start="queue")
         async with app.run_test() as pilot:
             await add(app, pilot, a)
             await add(app, pilot, b)
             await finish(app, pilot)
             assert [j.status for j in app.queue.jobs] == [DONE, DONE]
             assert app.queue.jobs[0].finished <= app.queue.jobs[1].started        # strictly one after the other
-            table = app.query_one("#jobs", DataTable)
+            table = app.screen.query_one("#jobs", DataTable)
             table.move_cursor(row=0)
             await pilot.pause()
             assert log_lines(app) == ["log for a.wav"]
@@ -150,7 +150,7 @@ def test_cancel_current_then_the_next_job_runs(tmp_path, monkeypatch):
     slow, quick = touch(tmp_path, "slow.wav", "quick.wav")
 
     async def go():
-        app = HowlApp()
+        app = HowlApp(start="queue")
         async with app.run_test() as pilot:
             await add(app, pilot, slow)
             await add(app, pilot, quick)
@@ -158,11 +158,11 @@ def test_cancel_current_then_the_next_job_runs(tmp_path, monkeypatch):
                 if app.queue.jobs[0].log:
                     break
                 await pilot.pause(0.05)
-            assert not app.query_one("#cancel", Button).disabled
+            assert not app.screen.query_one("#cancel", Button).disabled
             await pilot.click("#cancel")
             await finish(app, pilot)
             assert [j.status for j in app.queue.jobs] == [CANCELLED, DONE]
-            assert app.query_one("#cancel", Button).disabled
+            assert app.screen.query_one("#cancel", Button).disabled
     run(go())
 
 
@@ -171,21 +171,21 @@ def test_remove_a_queued_job_but_not_a_running_one(tmp_path, monkeypatch):
     a, b = touch(tmp_path, "a.wav", "b.wav")
 
     async def go():
-        app = HowlApp()
+        app = HowlApp(start="queue")
         async with app.run_test() as pilot:
             await add(app, pilot, a)
             await add(app, pilot, b)
-            table = app.query_one("#jobs", DataTable)
+            table = app.screen.query_one("#jobs", DataTable)
             for _ in range(100):
                 if app.queue.jobs[0].status == RUNNING:
                     break
                 await pilot.pause(0.05)
             table.move_cursor(row=0)
             await pilot.pause()
-            assert app.query_one("#remove", Button).disabled                  # the running job can't be removed
+            assert app.screen.query_one("#remove", Button).disabled                  # the running job can't be removed
             table.move_cursor(row=1)
             await pilot.pause()
-            assert not app.query_one("#remove", Button).disabled
+            assert not app.screen.query_one("#remove", Button).disabled
             await pilot.click("#remove")
             await pilot.pause()
             assert [j.src.name for j in app.queue.jobs] == ["a.wav"] and table.row_count == 1
@@ -208,17 +208,17 @@ def test_view_result_opens_the_viewer_for_a_finished_job(tmp_path, monkeypatch):
     fake(monkeypatch, f"import time; print('wrote {js} (+md)'); time.sleep(1)")   # result is known before it's done
 
     async def go():
-        app = HowlApp()
+        app = HowlApp(start="queue")
         async with app.run_test(size=(120, 30)) as pilot:
             await add(app, pilot, src, out=tmp_path)
-            assert app.queue.jobs[0].status == RUNNING and app.query_one("#view", Button).disabled   # not until it's done
+            assert app.queue.jobs[0].status == RUNNING and app.screen.query_one("#view", Button).disabled   # not until it's done
             await finish(app, pilot)
             await pilot.click("#view")
             await pilot.pause()
             assert isinstance(app.screen, ResultScreen)
             await pilot.press("escape")
             await pilot.pause()
-            app.query_one("#jobs", DataTable).focus()
+            app.screen.query_one("#jobs", DataTable).focus()
             await pilot.press("enter")                                        # Enter on the row opens it too
             await pilot.pause()
             assert isinstance(app.screen, ResultScreen)
@@ -244,7 +244,7 @@ def test_quitting_mid_run_stops_the_child_process(tmp_path, monkeypatch):
     pids = []
 
     async def go():
-        app = HowlApp()
+        app = HowlApp(start="queue")
         async with app.run_test() as pilot:
             await add(app, pilot, src)
             await pilot.pause(0.5)
@@ -261,11 +261,11 @@ def test_quitting_mid_run_stops_the_child_process(tmp_path, monkeypatch):
 
 def test_controls_fit_an_80x24_terminal():
     async def go():
-        app = HowlApp()
+        app = HowlApp(start="queue")
         async with app.run_test(size=(80, 24)) as pilot:
             await pilot.pause()
             for wid in ("#input", "#browse-in", "#output", "#browse-out", "#model", "#add", "#jobs", "#log", "#cancel", "#view", "#remove"):
-                r = app.query_one(wid).region
+                r = app.screen.query_one(wid).region
                 assert r.height > 0 and r.bottom <= 24 and r.right <= 80, (wid, r)
     run(go())
 
@@ -278,9 +278,9 @@ def test_browse_for_recordings_queues_everything_marked_and_expands_folders(tmp_
     touch(rec, "solo.mp4", "readme.txt")
 
     async def go():
-        app = HowlApp()
+        app = HowlApp(start="queue")
         async with app.run_test(size=(120, 36)) as pilot:
-            app.query_one("#input", Input).value = str(rec)               # the browser opens where the box points
+            app.screen.query_one("#input", Input).value = str(rec)               # the browser opens where the box points
             await pilot.click("#browse-in")
             await pilot.pause()
             assert isinstance(app.screen, BrowserScreen) and app.screen.cwd == rec.resolve()
@@ -305,10 +305,10 @@ def test_browse_uses_the_forms_output_folder_and_files_you_mark_are_always_queue
     (out / "a.json").write_text("{}")                                     # a.wav already has a result in the output folder
 
     async def go():
-        app = HowlApp()
+        app = HowlApp(start="queue")
         async with app.run_test(size=(120, 36)) as pilot:
-            app.query_one("#input", Input).value = str(rec)
-            app.query_one("#output", Input).value = str(out)
+            app.screen.query_one("#input", Input).value = str(rec)
+            app.screen.query_one("#output", Input).value = str(out)
             await pilot.click("#browse-in")
             await pilot.pause()
             await pilot.press("a", "enter")                               # mark every file here, choose
@@ -330,10 +330,10 @@ def test_choosing_a_folder_skips_recordings_that_already_have_a_result(tmp_path,
     (out / "a.json").write_text("{}")
 
     async def go():
-        app = HowlApp()
+        app = HowlApp(start="queue")
         async with app.run_test(size=(120, 36)) as pilot:
-            app.query_one("#input", Input).value = str(base)
-            app.query_one("#output", Input).value = str(out)
+            app.screen.query_one("#input", Input).value = str(base)
+            app.screen.query_one("#output", Input).value = str(out)
             await pilot.click("#browse-in")
             await pilot.pause()
             assert app.screen.cwd == base.resolve()
@@ -353,21 +353,21 @@ def test_browse_for_an_output_folder_fills_the_box(tmp_path):
     (tmp_path / "Beta").mkdir()
 
     async def go():
-        app = HowlApp()
+        app = HowlApp(start="queue")
         async with app.run_test(size=(120, 36)) as pilot:
-            app.query_one("#output", Input).value = str(tmp_path)
+            app.screen.query_one("#output", Input).value = str(tmp_path)
             await pilot.click("#browse-out")
             await pilot.pause()
             assert isinstance(app.screen, BrowserScreen) and app.screen.mode == "dir"
             await pilot.press("down", "enter")                            # Beta
             await pilot.pause()
-            assert app.query_one("#output", Input).value == str(tmp_path / "Beta")
+            assert app.screen.query_one("#output", Input).value == str(tmp_path / "Beta")
             await pilot.pause(0.3)
             await pilot.click("#browse-out")                              # cancelling leaves it alone
             await pilot.pause()
             await pilot.press("escape")
             await pilot.pause()
-            assert app.query_one("#output", Input).value == str(tmp_path / "Beta")
+            assert app.screen.query_one("#output", Input).value == str(tmp_path / "Beta")
     run(go())
 
 
@@ -375,9 +375,9 @@ def test_cancelled_or_empty_browse_adds_nothing(tmp_path):
     touch(tmp_path, "notes.txt")
 
     async def go():
-        app = HowlApp()
+        app = HowlApp(start="queue")
         async with app.run_test(size=(120, 36)) as pilot:
-            app.query_one("#input", Input).value = str(tmp_path)
+            app.screen.query_one("#input", Input).value = str(tmp_path)
             await pilot.click("#browse-in")
             await pilot.pause()
             await pilot.press("escape")
