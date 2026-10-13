@@ -6,19 +6,25 @@ Stack: faster-whisper (transcription), pyannote.audio 3.x (diarization + voice e
 
 ## Setup
 
+PyTorch comes in two builds, chosen with an extra: `cpu` (small, for machines without a usable NVIDIA GPU) and `cu124` (CUDA 12.4, for an NVIDIA GPU with driver 525 or newer). **Always install with one of them.** With neither, Linux would pull PyPI's CUDA build, a couple of GB, onto any machine. `howl doctor` says which one this machine wants.
+
 ```bash
 sudo apt install ffmpeg pipx
 pipx install uv && pipx ensurepath   # then open a new terminal
-cd ~/Git/howl && uv sync           # Python 3.12 env + CPU torch
-uv tool install --editable .       # puts `howl` on PATH (run from any directory)
+uv tool install --editable "~/Git/howl[cpu]"      # or [cu124] for an NVIDIA GPU; puts `howl` on PATH
+howl doctor                                       # recommends the right build and checks everything
 ```
+
+Install from the source folder or from git, never from a built `.whl`: a wheel doesn't carry the PyTorch index settings, so it would fetch the wrong build.
 
 Pyannote models are gated. One time, in a browser: create a free Hugging Face account, accept the terms on
 `pyannote/speaker-diarization-3.1` and `pyannote/segmentation-3.0`, then create a read token and run:
 
 ```bash
-uv run hf auth login
+hf auth login
 ```
+
+Developing in this repo: use `uv sync --extra cpu` once, then `uv run --extra cpu pytest` (a bare `uv run` would re-sync the environment without an extra and swap in the CUDA build).
 
 ## Use
 

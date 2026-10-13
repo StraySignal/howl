@@ -4,10 +4,14 @@ Every check returns a Check with an optional fix command. Read-only: nothing is 
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 from dataclasses import dataclass
+from importlib import metadata
 from pathlib import Path
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 from .config import ConfigError, effective
 from .hardware import Hardware, Recommendation, describe, detect, recommend
@@ -37,6 +41,33 @@ def install_hint(tool: str, os_name: str) -> str:
         "macos": f"brew install {tool}",
         "windows": "winget install Gyan.FFmpeg" if tool == "ffmpeg" else f"winget install {tool}",
     }.get(os_name, f"install {tool}")
+
+
+def install_source() -> tuple[str, str] | None:
+    """How this copy of Howl was installed: ("editable", path), ("path", path) or ("vcs", url); None if unknown."""
+    try:
+        info = json.loads(metadata.distribution("howl").read_text("direct_url.json") or "null")
+    except (metadata.PackageNotFoundError, ValueError):
+        return None
+    if not info or "url" not in info:
+        return None
+    if "vcs_info" in info:
+        return "vcs", info["url"]
+    path = url2pathname(urlparse(info["url"]).path)
+    return ("editable" if (info.get("dir_info") or {}).get("editable") else "path"), path
+
+
+def reinstall_command(extra: str) -> str:
+    """The command that reinstalls Howl from wherever it came from, with the given torch extra (cpu | cu124)."""
+    src = install_source()
+    if src is None:
+        return f'uv tool install --force "howl[{extra}]"   (from the same place you installed it)'
+    kind, where = src
+    if kind == "editable":
+        return f'uv tool install --force --editable "{where}[{extra}]"'
+    if kind == "path":
+        return f'uv tool install --force "{where}[{extra}]"'
+    return f'uv tool install --force "howl[{extra}] @ git+{where}"'
 
 
 def whisper_repo(model: str) -> str:
@@ -70,7 +101,10 @@ def check_torch(rec: Recommendation) -> list[Check]:
     built_for = "a GPU-capable build" if torch.version.cuda else "the CPU-only build"
     if rec.device == "cuda":
         return [Check("PyTorch", WARN, f"{version} ({built_for}) can't use the GPU, but this machine has one",
-                      "reinstall with the GPU build: re-run the installer, or see 'GPU install' in the README")]
+                      reinstall_command(rec.torch_extra))]
+    if torch.version.cuda:  # a GPU build with nothing to use it on: works, but wastes a couple of GB
+        return [Check("PyTorch", INFO, f"{version} (GPU build) installed, but no usable GPU was found; works, but the CPU "
+                      f"build is about 2 GB smaller", reinstall_command("cpu"))]
     return [Check("PyTorch", OK, f"{version} ({built_for}); running on the CPU")]
 
 
