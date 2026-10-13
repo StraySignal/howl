@@ -104,7 +104,7 @@ Invariants worth protecting: `manual: true` means a human decided the name (auto
 
 ## Status (2026-10-13) and backlog
 
-Everything built so far is merged to `main` (PRs 1–11 on GitHub): the CLI, TUI, result viewer, speaker naming/merge, section editing, export profiles + screen, undo, auto-tidy, `people:` links, profile editor, transcription queue, hardware detection + `howl doctor`/`config`, the `cpu`/`cu124` install extras, `howl setup` + the installers, speaker library export/import, and these docs. No feature branches are pending; check `git branch -r` and `git log main..` for the truth.
+Everything built so far is merged to `main` (PRs 1–15 on GitHub): the CLI, TUI, result viewer, speaker naming/merge, section editing, export profiles + screen, undo, auto-tidy, `people:` links, profile editor, transcription queue, hardware detection + `howl doctor`/`config`, the `cpu`/`cu124` install extras, `howl setup` + the installers, speaker library export/import, the three-column file browser (`browser.py`, used for every path the TUI asks for), the per-file output/profile review screen with automatic export (`batch.py`), `howl transcribe --export-profile`, and these docs. No feature branches are pending; check `git branch -r` and `git log main..` for the truth.
 
 Verified: Linux + CPU, end to end, including a real `install.sh` run, `howl setup --yes`, and a real transcription of an 18-minute recording. **Never run:** any NVIDIA GPU path, Windows (`install.ps1`, Windows hardware detection, CUDA DLL loading), macOS. Cross-recording voice recognition (same person in two real recordings) has not been seen working with real audio; the 0.5 cosine threshold is a guess.
 
