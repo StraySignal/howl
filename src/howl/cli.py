@@ -10,11 +10,12 @@
   howl export RESULT.json -p PROFILE -t TITLE   write the transcript into a note (see README: profiles)
   howl profile [list|show NAME|init]   manage export profiles
   howl tidy RESULT.json              join consecutive same-speaker sentences into blocks
+  howl setup                         guided setup for a new machine (hardware, models, logins, notes export)
   howl doctor                        check this machine and install; recommends model / GPU use
   howl config [show|set KEY VALUE]   default model / device / compute type
   howl merge RESULT.json SRC DST     fold speaker SRC into DST (same person split in two)
   howl relabel RESULT.json...        re-run library matching (after enrolling new people)
-  howl speakers [list|remove NAME]   manage the speaker library
+  howl speakers [list|remove NAME|export FILE|import FILE]   manage / move the speaker library
 """
 from __future__ import annotations
 
@@ -193,6 +194,12 @@ def cmd_tidy(args) -> int:
     return 0
 
 
+def cmd_setup(args) -> int:
+    from .setup_wizard import main as setup_main
+
+    return setup_main(args.yes, args.skip_downloads, args.skip_selftest)
+
+
 def cmd_doctor(args) -> int:
     from .doctor import main as doctor_main
 
@@ -224,11 +231,32 @@ def cmd_relabel(args) -> int:
 
 
 def cmd_speakers(args) -> int:
+    import json
+
     lib = SpeakerLibrary()
     if args.action == "remove":
         if not args.name:
             raise SystemExit("usage: howl speakers remove NAME")
         print("removed" if lib.remove(args.name) else f"no such speaker: {args.name}")
+        return 0
+    if args.action == "export":
+        if not args.name:
+            raise SystemExit("usage: howl speakers export FILE")
+        if not lib.people:
+            raise SystemExit("the speaker library is empty, nothing to export")
+        Path(args.name).write_text(json.dumps(lib.export_data()))
+        n = sum(len(v) for v in lib.people.values())
+        print(f"exported {len(lib.people)} people ({n} voice samples) to {args.name}")
+        print("note: this file holds voice fingerprints of the people in it; treat it as sensitive and don't share it widely")
+        return 0
+    if args.action == "import":
+        if not args.name:
+            raise SystemExit("usage: howl speakers import FILE")
+        try:
+            people, samples = lib.merge_from(json.loads(Path(args.name).read_text()))
+        except (OSError, ValueError) as e:
+            raise SystemExit(f"can't import {args.name}: {e}")
+        print(f"imported: {people} new people, {samples} new voice samples" if samples else "nothing new in that file")
         return 0
     for n in lib.names() or []:
         print(f"{n}  ({lib.sample_count(n)} samples)")
@@ -298,6 +326,12 @@ def main(argv: list[str] | None = None) -> int:
     td.add_argument("--max-gap", type=float, default=2.0, help="longest pause inside a block, in seconds (default 2)")
     td.set_defaults(func=cmd_tidy)
 
+    su = sub.add_parser("setup", help="guided setup for a new machine")
+    su.add_argument("-y", "--yes", action="store_true", help="accept every default without prompting")
+    su.add_argument("--skip-downloads", action="store_true", help="don't pre-download models")
+    su.add_argument("--skip-selftest", action="store_true", help="don't run the end-to-end self-test")
+    su.set_defaults(func=cmd_setup)
+
     dr = sub.add_parser("doctor", help="check this machine and install; recommend a model and GPU use")
     dr.add_argument("--offline", action="store_true", help="skip the checks that need the network")
     dr.set_defaults(func=cmd_doctor)
@@ -320,8 +354,8 @@ def main(argv: list[str] | None = None) -> int:
     r.set_defaults(func=cmd_relabel)
 
     sp = sub.add_parser("speakers", help="list or remove people in the speaker library")
-    sp.add_argument("action", nargs="?", default="list", choices=["list", "remove"])
-    sp.add_argument("name", nargs="?")
+    sp.add_argument("action", nargs="?", default="list", choices=["list", "remove", "export", "import"])
+    sp.add_argument("name", nargs="?", help="person to remove, or the file for export / import")
     sp.set_defaults(func=cmd_speakers)
 
     argv = sys.argv[1:] if argv is None else list(argv)

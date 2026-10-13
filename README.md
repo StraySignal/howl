@@ -4,7 +4,53 @@ Local audio/video transcription with speaker diarization and a speaker library t
 
 Stack: faster-whisper (transcription), pyannote.audio 3.x (diarization + voice embeddings), ffmpeg (decoding).
 
-## Setup
+## Installing on a new computer
+
+The installer scripts do everything and finish by running the guided setup, `howl setup`.
+
+**Linux / macOS**
+
+```bash
+bash scripts/install.sh                          # from the default git source (private repo: needs your GitHub SSH key or `gh auth login`)
+bash scripts/install.sh --source ~/howl          # or from a source folder or a .tar.gz of one
+bash scripts/install.sh --dry-run                # show the plan, change nothing
+```
+
+**Windows** (PowerShell)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1            # git+https source; Git Credential Manager asks you to sign in to GitHub
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Source C:\src\howl
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -DryRun
+```
+
+Both install what's missing (ffmpeg, uv, and git when needed), asking first, then pick the **PyTorch build for the hardware**: an NVIDIA GPU with driver 525 or newer gets the CUDA build (`cu124`), everything else gets the small CPU build. Override with `--cpu` / `--gpu` (`-Torch cpu|gpu`). No GitHub access on the target machine? Carry a source archive instead: `git -C ~/Git/howl archive --format=tar.gz -o howl-src.tar.gz HEAD`, copy it across, and pass it as `--source howl-src.tar.gz`.
+
+**`howl setup`** (re-runnable, `--yes` accepts every default) then walks through:
+
+1. the hardware, and the Whisper model and precision to use on it (`large-v3` in float16 on an RTX 3080 class GPU; `small` on a typical laptop CPU), and whether this install's PyTorch matches, with the exact reinstall command if not;
+2. ffmpeg / ffplay;
+3. the Hugging Face login and access to the gated pyannote models (token typed at a hidden prompt; it's saved only in Hugging Face's own cache);
+4. pre-downloading the models, so the first real transcription isn't slow;
+5. saving your defaults (`~/.config/howl/config.toml`);
+6. importing a speaker library from another machine, if you have one;
+7. a notes export profile (vault folder, note path pattern, template, heading, audio folder, people property), validated against the real folder;
+8. a self-test: a short generated sound through the real pipeline, reporting whether it actually ran on the GPU, and showing the reason if it fell back to the CPU.
+
+`howl doctor` repeats the checks any time without changing anything.
+
+**Moving your trained voices to the new machine**
+
+```bash
+howl speakers export voices.json      # on the old machine
+howl speakers import voices.json      # on the new one (or give the path to `howl setup`); safe to repeat
+```
+
+The file holds voice fingerprints of the people in your library (embeddings only, no audio). Treat it as sensitive.
+
+**What has and hasn't been tested.** Linux, CPU: everything, including a real run of `install.sh` and the wizard. GPU detection, the CUDA recommendation logic and the installer's driver check are unit-tested against real `nvidia-smi` output formats and fakes, but nothing has run on an actual NVIDIA GPU or on Windows yet: `install.ps1` and the Windows hardware detection are written but unexecuted. That's what the wizard's self-test is for: on a new machine it reports whether the GPU path really works, and transcription falls back to the CPU on its own if CUDA fails to load.
+
+## Setup (manual)
 
 PyTorch comes in two builds, chosen with an extra: `cpu` (small, for machines without a usable NVIDIA GPU) and `cu124` (CUDA 12.4, for an NVIDIA GPU with driver 525 or newer). **Always install with one of them.** With neither, Linux would pull PyPI's CUDA build, a couple of GB, onto any machine. `howl doctor` says which one this machine wants.
 
@@ -12,17 +58,13 @@ PyTorch comes in two builds, chosen with an extra: `cpu` (small, for machines wi
 sudo apt install ffmpeg pipx
 pipx install uv && pipx ensurepath   # then open a new terminal
 uv tool install --editable "~/Git/howl[cpu]"      # or [cu124] for an NVIDIA GPU; puts `howl` on PATH
-howl doctor                                       # recommends the right build and checks everything
+howl setup                                        # guided setup (or `howl doctor` to just check)
 ```
 
 Install from the source folder or from git, never from a built `.whl`: a wheel doesn't carry the PyTorch index settings, so it would fetch the wrong build.
 
 Pyannote models are gated. One time, in a browser: create a free Hugging Face account, accept the terms on
-`pyannote/speaker-diarization-3.1` and `pyannote/segmentation-3.0`, then create a read token and run:
-
-```bash
-hf auth login
-```
+`pyannote/speaker-diarization-3.1` and `pyannote/segmentation-3.0`, then create a read token and run `hf auth login` (the wizard does this for you).
 
 Developing in this repo: use `uv sync --extra cpu` once, then `uv run --extra cpu pytest` (a bare `uv run` would re-sync the environment without an extra and swap in the CUDA build).
 
