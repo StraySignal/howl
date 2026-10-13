@@ -50,6 +50,7 @@ result.json ─Session (rename/merge/edit/join/tidy, undo)→ viewer TUI ─expo
 | `hardware.py`, `doctor.py`, `config.py`, `setup_wizard.py` | detect hardware, recommend model/device, check the install, guided setup |
 | `jobqueue.py` | sequential subprocess queue, **no UI code** |
 | `tui.py` | `HowlApp`: the menu is the root screen; owns the transcription queue and fans its updates out to listening screens |
+| `settings_screen.py` | Settings (model/device/precision) + the health check, which runs `howl doctor` as a subprocess so the TUI never imports PyTorch; Guided setup is `MenuScreen.go_setup` (suspends the UI, runs the plain-terminal wizard) |
 | `speakers_screen.py` | The speaker-library screen (rename/remove/export/import); library changes never touch existing transcripts |
 | `profiles_screen.py` | The export-profile list (edit/new/copy/delete); uses `load_profiles_lenient` so a broken profile stays listed and fixable |
 | `history.py`, `history_screen.py` | The remembered list of transcripts (recorded by the CLI and export code) and its screen |

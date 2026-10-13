@@ -96,3 +96,13 @@ def test_the_lenient_loader_reports_each_problem_without_hiding_the_good_profile
     p.write_text("[profiles.x\n")
     with pytest.raises(ProfileError, match="not valid TOML"):
         load_profiles_lenient(p)
+
+
+def test_a_file_that_is_not_toml_gives_a_clear_error_when_saving_or_deleting(tmp_path):
+    p = tmp_path / "profiles.toml"
+    p.write_text("[profiles.x\n")
+    with pytest.raises(ProfileError, match="isn't valid TOML"):
+        save_profile("y", {"root": "/v"}, p)
+    with pytest.raises(ProfileError, match="isn't valid TOML"):
+        delete_profile("x", p)
+    assert p.read_text() == "[profiles.x\n"

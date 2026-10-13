@@ -62,7 +62,15 @@ Run `howl COMMAND --help` for the full option list.
 | **↑** / **↓**, **Enter** | Move, choose |
 | **x** or **Ctrl+Q** | Quit (asks first if a transcription is running) |
 
-The lettered items: **t** Transcribe a recording, **q** Transcribe many, **p** Past transcripts, **o** Open a transcript, **s** Speaker library, **e** Export profiles, **n** New export profile, **?** Help.
+The lettered items: **t** Transcribe a recording, **q** Transcribe many, **p** Past transcripts, **o** Open a transcript, **s** Speaker library, **e** Export profiles, **n** New export profile, **c** Settings & health check, **u** Guided setup, **?** Help.
+
+### Settings & health check
+
+| Key | Action |
+|---|---|
+| **Ctrl+S** | Save the settings |
+| **r** / **o** | Re-run the checks / include the online checks |
+| **Esc** | Back |
 
 ### Speaker library
 

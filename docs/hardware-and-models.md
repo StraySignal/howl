@@ -2,6 +2,19 @@
 
 Howl looks at your computer and recommends how to run. You can accept that or change it.
 
+## From the main menu: Settings & health check
+
+Choose **Settings & health check** (press **c**). It shows the model, where to run, and the precision as three dropdowns, the recommendation for this computer, and the live output of `howl doctor` underneath.
+
+| Control | What it does |
+|---|---|
+| **Use recommended** | Fills the dropdowns with what Howl recommends for this computer (it doesn't save yet) |
+| **Save** (or **Ctrl+S**) | Writes your choices to `~/.config/howl/config.toml`; new transcriptions use them |
+| **Re-check** (or **r**) | Runs the health check again |
+| **Check online** (or **o**) | Also checks your Hugging Face login and model access (needs the internet) |
+
+If the settings file has a syntax error, the screen says so and leaves the file alone rather than overwriting it.
+
 ## Ask Howl: `howl doctor`
 
 ```bash

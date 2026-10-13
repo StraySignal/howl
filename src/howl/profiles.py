@@ -221,7 +221,10 @@ def save_profile(name: str, values: dict, path: Path | None = None, prune_unknow
     clean = {k: v for k, v in values.items() if not (k in ("template", "heading") and not v)}
     _from_table(name, clean)                                    # raises ProfileError with a clear message
     text = path.read_text() if path.exists() else ""
-    doc = tomlkit.parse(text)
+    try:
+        doc = tomlkit.parse(text)
+    except tomlkit.exceptions.ParseError as e:
+        raise ProfileError(f"{path} isn't valid TOML ({e}); fix it by hand, then save again") from None
     profiles = doc.get("profiles")
     if profiles is None:
         profiles = tomlkit.table(is_super_table=True)
@@ -254,7 +257,10 @@ def delete_profile(name: str, path: Path | None = None) -> bool:
     path = path or profiles_path()
     if not path.exists():
         return False
-    doc = tomlkit.parse(path.read_text())
+    try:
+        doc = tomlkit.parse(path.read_text())
+    except tomlkit.exceptions.ParseError as e:
+        raise ProfileError(f"{path} isn't valid TOML ({e}); fix it by hand first") from None
     profiles = doc.get("profiles")
     if profiles is None or name not in profiles:
         return False
