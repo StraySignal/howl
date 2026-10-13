@@ -19,6 +19,7 @@ from textual.suggester import SuggestFromList
 from textual.widgets import Button, Checkbox, Footer, Header, Input, Select, Static
 
 from .export import ExportError, ExportPlan, available_headings, execute, known_titles, plan_export, recording_time
+from .profile_editor import ProfileEditor
 from .profiles import ProfileError, init_example, load_profiles, profiles_path
 from .session import Session
 
@@ -89,6 +90,8 @@ class ExportScreen(Screen):
             yield Static("", id="preview")
         with Horizontal(id="buttons"):
             yield Button("Export", variant="primary", id="export", disabled=True)
+            yield Button("Edit profile", id="edit")
+            yield Button("New profile", id="new")
             yield Button("Cancel", id="cancel")
         yield Footer()
 
@@ -224,6 +227,32 @@ class ExportScreen(Screen):
     @on(Input.Submitted)
     def _submitted(self) -> None:
         self.action_export()   # Enter in the title or date field exports (if the plan is valid)
+
+    def reload_profiles(self, select: str | None = None) -> None:
+        """Re-read profiles.toml after the editor saved or deleted one, keeping the rest of the form as it is."""
+        self.load_profiles()
+        if not self.profiles:
+            self.refresh(recompose=True)
+            return
+        sel = self.query_one("#profile", Select)
+        keep = select if select in self.profiles else (str(sel.value) if str(sel.value) in self.profiles else next(iter(self.profiles)))
+        self._quiet = True
+        sel.set_options([(n, n) for n in self.profiles])
+        sel.value = keep
+        self._quiet = False
+        self.apply_profile_defaults()
+
+    def _edited(self, saved: str | None) -> None:
+        if saved is not None:                  # None = cancelled; "" = deleted; otherwise the saved name
+            self.reload_profiles(saved or None)
+
+    @on(Button.Pressed, "#edit")
+    def _edit(self) -> None:
+        self.app.push_screen(ProfileEditor(str(self.query_one("#profile", Select).value)), self._edited)
+
+    @on(Button.Pressed, "#new")
+    def _new(self) -> None:
+        self.app.push_screen(ProfileEditor(None, base=str(self.query_one("#profile", Select).value)), self._edited)
 
     @on(Button.Pressed, "#init")
     def _init(self) -> None:
