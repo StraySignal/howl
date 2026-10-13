@@ -8,6 +8,8 @@ from typing import Callable
 
 import numpy as np
 
+from .transcript import make_section, split_words
+
 DIARIZATION_MODEL = "pyannote/speaker-diarization-3.1"
 
 Progress = Callable[[str], None]
@@ -87,15 +89,22 @@ def _speaker_at(turns, start: float, end: float) -> str | None:
 
 
 def merge(words, turns, max_gap: float = 1.5):
-    """Group words into utterances: new utterance on speaker change or a long pause."""
-    utterances = []
+    """Assign words to speakers, then cut into sections: one per sentence.
+
+    A run of words ends on a speaker change or a long pause; each run is split into
+    sentences. Sections keep their sentence in `parts` so the editor can merge them later.
+    """
+    runs: list[tuple[str, list[dict]]] = []
     for w in words:
         spk = _speaker_at(turns, w["start"], w["end"]) or "SPEAKER_00"
-        cur = utterances[-1] if utterances else None
-        if cur and cur["speaker"] == spk and w["start"] - cur["end"] <= max_gap:
-            cur["text"] += w["word"]
-            cur["end"] = w["end"]
+        if runs and runs[-1][0] == spk and w["start"] - runs[-1][1][-1]["end"] <= max_gap:
+            runs[-1][1].append(w)
         else:
-            utterances.append({"start": w["start"], "end": w["end"], "speaker": spk,
-                               "text": w["word"].lstrip()})
-    return utterances
+            runs.append((spk, [w]))
+    sections = []
+    for spk, run in runs:
+        for sentence in split_words(run):
+            text = "".join(w["word"] for w in sentence).strip()
+            part = {"start": sentence[0]["start"], "end": sentence[-1]["end"], "text": text}
+            sections.append(make_section(spk, [part]))
+    return sections

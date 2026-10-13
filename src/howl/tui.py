@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -15,6 +16,8 @@ from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.suggester import Suggester
 from textual.widgets import Button, Footer, Header, Input, Label, RichLog, Select
+
+from .viewer import open_result
 
 MODELS = ["tiny", "base", "small", "medium", "distil-large-v3", "large-v3"]
 DEFAULT_MODEL = "small"
@@ -75,6 +78,7 @@ class HowlApp(App):
         super().__init__()
         self._initial = input_path
         self._proc: asyncio.subprocess.Process | None = None
+        self._result_path: Path | None = None  # set when a run reports the .json it wrote
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -100,10 +104,21 @@ class HowlApp(App):
             yield RichLog(id="log", wrap=True, markup=False, highlight=False)
             with Horizontal(id="buttons2"):
                 yield Button("Cancel", variant="error", id="cancel")
+                yield Button("View result", variant="primary", id="view", disabled=True)
                 yield Button("Transcribe another", id="again", disabled=True)
 
     def on_mount(self) -> None:
         self.query_one("#input", Input).focus()
+        if self._initial and self._initial.lower().endswith(".json"):
+            self._open_result(Path(self._initial).expanduser())  # `howl tui result.json`
+
+    def _open_result(self, path: Path) -> None:
+        try:
+            screen = open_result(path)
+        except (OSError, ValueError) as e:  # missing file, bad JSON, or not a howl result
+            self.notify(f"Can't open {path.name}: {e}", severity="error")
+            return
+        self.push_screen(screen)
 
     # ---- form ----------------------------------------------------------------------
 
@@ -138,6 +153,11 @@ class HowlApp(App):
         if self._proc and self._proc.returncode is None:
             self._proc.terminate()
 
+    @on(Button.Pressed, "#view")
+    def _view(self) -> None:
+        if self._result_path:
+            self._open_result(self._result_path)
+
     @on(Button.Pressed, "#again")
     def _again(self) -> None:
         self.query_one("#run").display = False
@@ -155,6 +175,9 @@ class HowlApp(App):
         again = self.query_one("#again", Button)
         cancel = self.query_one("#cancel", Button)
         again.disabled, cancel.disabled = True, False
+        view = self.query_one("#view", Button)
+        view.disabled = True
+        self._result_path = None
         status.update(f"Transcribing {src.name} with '{model}'...")
         env = {**os.environ, "PYTHONWARNINGS": "ignore"}  # library deprecation noise
         self._proc = await asyncio.create_subprocess_exec(
@@ -166,15 +189,19 @@ class HowlApp(App):
             line = raw.decode(errors="replace").rstrip()
             if line:
                 log.write(line)
+                m = re.match(r"wrote (.+\.json) ", line)  # the CLI's final line names the result file
+                if m:
+                    self._result_path = Path(m.group(1))
         code = await self._proc.wait()
         cancel.disabled, again.disabled = True, False
         if code == 0:
             status.update("Done.")
+            view.disabled = self._result_path is None
         elif code < 0:
             status.update("Cancelled.")
         else:
             status.update(f"Failed (exit code {code}); see the log above.")
-        again.focus()
+        (again if view.disabled else view).focus()
 
 
 def main(input_path: str | None = None) -> int:

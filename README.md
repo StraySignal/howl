@@ -24,6 +24,7 @@ uv run hf auth login
 
 ```bash
 howl                                                 # interactive TUI: pick a file + output folder, watch progress
+howl tui meeting.json                                # browse a finished result (f filters to a speaker, tab switches pane)
 howl meeting.mp4                                     # same as `howl transcribe`; writes meeting.json/.md/.srt next to the file
 howl show meeting.json                      # who is SPEAKER_00 / _01 ...
 howl name meeting.json SPEAKER_01 "Alice"   # names them and enrolls their voice
@@ -38,6 +39,8 @@ Library: `~/.local/share/howl/speakers.json` (embeddings only, no audio). The re
 ## Layout
 
 `tui.py` is a thin front-end: it runs `howl transcribe` as a subprocess and streams its output (Tab completes paths; Cancel kills the run).
+
+Results are split into one section per sentence by default. Each section keeps its sentence(s) in `parts`, so sections can later be merged into one timecoded block and split apart again. Results saved by older versions are upgraded in memory when opened; the file isn't rewritten until you edit it.
 
 `pipeline.py` (transcribe, diarize, merge) and `library.py` (speaker store) have no CLI code, so a TUI can import them directly.
 
