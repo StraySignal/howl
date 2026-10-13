@@ -1,0 +1,62 @@
+"""Small things the Textual screens share."""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+from textual.suggester import Suggester
+
+from .jobqueue import CANCELLED, DONE, FAILED, QUEUED, RUNNING
+
+MODELS = ["tiny", "base", "small", "medium", "distil-large-v3", "large-v3"]
+STATUS_STYLE = {QUEUED: "", RUNNING: "bold yellow", DONE: "green", FAILED: "bold red", CANCELLED: "dim"}
+EXPORT_STYLE = {"": "dim", "running": "bold yellow", "done": "green", "failed": "bold red"}
+
+
+def default_model() -> str:
+    """The model from the user's settings (howl config), else small."""
+    try:
+        from .config import effective
+        return effective()["model"]
+    except Exception:  # noqa: BLE001  (a broken config must not stop the UI from opening)
+        return "small"
+
+
+def build_command(src: Path, out_dir: Path | None, model: str, language: str | None) -> list[str]:
+    """The argv that runs one transcription (kept separate so it can be tested)."""
+    cmd = [sys.executable, "-u", "-m", "howl.cli", "transcribe", str(src), "--model", model]
+    if out_dir:
+        cmd += ["--out-dir", str(out_dir)]
+    if language:
+        cmd += ["--language", language]
+    return cmd
+
+
+def fmt_elapsed(seconds: float) -> str:
+    m, s = divmod(int(seconds), 60)
+    return f"{m}:{s:02d}"
+
+
+class PathSuggester(Suggester):
+    """Suggest filesystem paths as you type in an Input (the right arrow accepts the suggestion)."""
+
+    def __init__(self, dirs_only: bool = False):
+        super().__init__(use_cache=False, case_sensitive=True)
+        self.dirs_only = dirs_only
+
+    async def get_suggestion(self, value: str) -> str | None:
+        if not value:
+            return None
+        p = Path(value).expanduser()
+        parent, prefix = (p, "") if value.endswith("/") else (p.parent, p.name)
+        try:
+            entries = sorted(parent.iterdir(), key=lambda e: e.name.lower())
+        except OSError:
+            return None
+        for e in entries:
+            if e.name.startswith(prefix) and not (prefix == "" and e.name.startswith(".")):
+                if self.dirs_only and not e.is_dir():
+                    continue
+                base = value[: len(value) - len(prefix)]
+                return base + e.name + ("/" if e.is_dir() else "")
+        return None

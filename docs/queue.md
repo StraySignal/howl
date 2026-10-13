@@ -4,7 +4,7 @@ Transcription uses every processor core (or the GPU), so Howl does one recording
 
 ## The queue screen
 
-Run `howl` with no arguments. This is the front page:
+Run `howl` to open the main menu, then choose **Transcribe many** (press **q**). This is the queue screen:
 
 ```
 File or folder [ … ]    Output folder [ … ]
@@ -117,9 +117,10 @@ If you have no profiles yet, the review screen tells you how to make one: open a
 
 ### Good to know
 
-- **The queue lives in memory.** If you quit (**Ctrl+Q**), the running job is stopped and the queued ones are forgotten. Results of jobs that had finished are already on disk. Re-add the folder later and the finished ones are skipped.
+- **The queue lives in memory.** If you quit (**Ctrl+Q**, or **x** on the menu) while something is running or waiting, Howl asks first; if you go ahead, the running job is stopped and the queued ones are forgotten. Results of jobs that had finished are already on disk. Re-add the folder later and the finished ones are skipped.
 - A failed job doesn't stop the queue.
 - Closing the terminal window also ends it. For a long batch, run Howl somewhere that won't be closed or put to sleep (a laptop that sleeps will pause the work).
+- **Esc** goes back to the menu, and **the queue keeps running** while you're elsewhere (the menu shows how many are running, waiting or done). Come back with **q** and everything is still listed.
 - Start the screen with a folder already filled in: `howl tui ~/recordings`.
 
 ## From the command line

@@ -129,9 +129,9 @@ def test_open_result_button_browses_for_a_transcript(places):
     (js.parent / "bad.json").write_text("not json")
 
     async def go():
-        app = HowlApp()
+        app = HowlApp(start="queue")
         async with app.run_test(size=(120, 36)) as pilot:
-            app.query_one("#output", Input).value = str(js.parent)                    # with no jobs, it opens at the output folder
+            app.screen.query_one("#output", Input).value = str(js.parent)                    # with no jobs, it opens at the output folder
             await pilot.click("#open-result")
             await pilot.pause()
             b = app.screen
@@ -159,10 +159,10 @@ def test_open_result_button_browses_for_a_transcript(places):
 
 def test_the_new_button_fits_an_80x24_terminal():
     async def go():
-        app = HowlApp()
+        app = HowlApp(start="queue")
         async with app.run_test(size=(80, 24)) as pilot:
             await pilot.pause()
             for wid in ("#cancel", "#view", "#remove", "#open-result"):
-                r = app.query_one(wid).region
+                r = app.screen.query_one(wid).region
                 assert r.height > 0 and r.bottom <= 24 and r.right <= 80, (wid, r)
     asyncio.run(go())

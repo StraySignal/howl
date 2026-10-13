@@ -6,10 +6,10 @@ Run `howl COMMAND --help` for the full option list.
 
 | Command | What it does |
 |---|---|
-| `howl` | Open the interactive screen (the [queue](queue.md)) |
+| `howl` | Open the main menu |
 | `howl FILE…` | Shorthand for `howl transcribe FILE…` |
 | `howl transcribe FILE…` | Transcribe, separate speakers, auto-name known speakers |
-| `howl tui [FILE]` | Open the screen. A recording or folder path pre-fills the form; a result `.json` opens in the viewer |
+| `howl tui [FILE]` | Open the menu. A recording or folder path opens the [queue](queue.md) pre-filled; a result `.json` opens in the viewer (Esc returns to the menu) |
 | `howl show RESULT.json` | Who is who: talk time and sample lines per speaker |
 | `howl name RESULT.json LABEL NAME` | Name a speaker and save their voice |
 | `howl relabel RESULT.json…` | Re-match results against the speaker library |
@@ -54,7 +54,15 @@ Run `howl COMMAND --help` for the full option list.
 
 ## Keyboard shortcuts
 
-### Queue screen (`howl`)
+### Main menu (`howl`)
+
+| Key | Action |
+|---|---|
+| the letter next to an item | Go straight to it |
+| **↑** / **↓**, **Enter** | Move, choose |
+| **x** or **Ctrl+Q** | Quit (asks first if a transcription is running) |
+
+### Queue screen
 
 | Key | Action |
 |---|---|
