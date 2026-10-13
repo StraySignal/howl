@@ -49,7 +49,7 @@ result.json ─Session (rename/merge/edit/join/tidy, undo)→ viewer TUI ─expo
 | `export.py`, `notes.py`, `profiles.py` | `plan_export` (reads, never writes) → `execute`; heading placement; TOML profiles (tomlkit) |
 | `hardware.py`, `doctor.py`, `config.py`, `setup_wizard.py` | detect hardware, recommend model/device, check the install, guided setup |
 | `jobqueue.py` | sequential subprocess queue, **no UI code** |
-| `tui.py`, `viewer.py`, `export_screen.py`, `profile_editor.py`, `modals.py` | Textual UI |
+| `tui.py`, `viewer.py`, `export_screen.py`, `profile_editor.py`, `modals.py`, `browser.py`, `batch.py` | Textual UI (`browser.py` = the three-column file browser, `batch.py` = the per-file output/profile review screen) |
 | `player.py`, `audio.py` | ffplay clip playback, ffmpeg decode |
 | `scripts/install.sh`, `scripts/install.ps1` | bootstrap installers (dry-run capable) |
 
@@ -84,6 +84,7 @@ Invariants worth protecting: `manual: true` means a human decided the name (auto
 
 ## Hard-won gotchas
 
+- **Messages bubble from every screen to the app.** The queue UI lives on the app's default screen, so an app-level `@on(Button.Pressed, "#cancel")` also hears *any other screen's* button with that id, and `@on(Input.Submitted)` hears Enter in any dialog's text box. That once cancelled the running transcription when you pressed Cancel on the export screen, and re-added the main form's files when you pressed Enter in a dialog. Queue-screen handlers must check where the event came from (`HowlApp._from_main(event)`); checking the screen *depth* is wrong, because a button that closes its own screen has already left the stack when its message arrives. Give new screens' widgets ids that don't clash anyway.
 - Don't name a method `name()` (or other Textual attributes) on a `Screen`/`App`: it shadows `Widget.name` and recurses forever in `__repr__`.
 - In a Textual `Input`, `Ctrl+E`/`Ctrl+A` are cursor keys; don't bind them app-wide. Export is `Ctrl+S`.
 - `Select.set_options` / programmatic `.value=` post `Changed` events later: guard with a `_quiet` flag, or you loop.

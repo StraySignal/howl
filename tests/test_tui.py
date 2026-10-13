@@ -9,6 +9,7 @@ from textual.widgets import Button, DataTable, Input, Label, RichLog
 from howl import tui
 from howl.jobqueue import CANCELLED, DONE, QUEUED, RUNNING
 from howl.tui import HowlApp, PathSuggester, build_command
+from howl.batch import BatchScreen
 from howl.browser import BrowserScreen
 from howl.viewer import ResultScreen
 
@@ -286,6 +287,10 @@ def test_browse_for_recordings_queues_everything_marked_and_expands_folders(tmp_
             await pilot.press("space", "space")                           # mark the week1 folder, then solo.mp4
             await pilot.press("enter")
             await pilot.pause()
+            assert isinstance(app.screen, BatchScreen)                    # review before queuing; the folder is already expanded
+            assert [i.path.name for i in app.screen.items] == ["mon.wav", "tue.wav", "solo.mp4"]
+            await pilot.press("enter")                                    # accept
+            await pilot.pause()
             await finish(app, pilot)
             assert [j.src.name for j in app.queue.jobs] == ["mon.wav", "tue.wav", "solo.mp4"]   # the folder became its recordings
             assert all(j.status == DONE for j in app.queue.jobs)
@@ -307,6 +312,9 @@ def test_browse_uses_the_forms_output_folder_and_files_you_mark_are_always_queue
             await pilot.click("#browse-in")
             await pilot.pause()
             await pilot.press("a", "enter")                               # mark every file here, choose
+            await pilot.pause()
+            assert [i.out_dir for i in app.screen.items] == [out, out]    # the form's output folder is the starting point
+            await pilot.press("enter")
             await pilot.pause()
             await finish(app, pilot)
             assert [j.src.name for j in app.queue.jobs] == ["a.wav", "b.wav"]     # marked by hand: queued even though a.wav has a result
@@ -330,6 +338,9 @@ def test_choosing_a_folder_skips_recordings_that_already_have_a_result(tmp_path,
             await pilot.pause()
             assert app.screen.cwd == base.resolve()
             await pilot.press("down", "enter")                            # out/ comes first; rec/ is next. Enter on a folder = its recordings
+            await pilot.pause()
+            assert [i.path.name for i in app.screen.items] == ["b.wav"]
+            await pilot.press("enter")
             await pilot.pause()
             await finish(app, pilot)
             assert [j.src.name for j in app.queue.jobs] == ["b.wav"]

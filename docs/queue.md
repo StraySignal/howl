@@ -7,14 +7,14 @@ Transcription uses every processor core (or the GPU), so Howl does one recording
 Run `howl` with no arguments. This is the front page:
 
 ```
-File or folder          Output folder
+File or folder [ … ]    Output folder [ … ]
 [ ~/recordings/…      ] [ blank = next to each recording ]
 Whisper model           Language
 [ small            ▼ ] [ auto-detect ]   [ Add to queue ]
 
- #  File          Model   Status    Time
- 1  mon-am.mp4    small   done      18:42
- 2  mon-pm.mp4    small   running    3:10
+ #  File          Model   Status    Export        Time
+ 1  mon-am.mp4    small   done      exported      18:42
+ 2  mon-pm.mp4    small   running   → meetings     3:10
  3  tue.mp4       small   queued
 ┌ Log: mon-pm.mp4 ──────────────────────────────┐
 │ loading whisper model 'small' on cpu (int8)   │
@@ -26,7 +26,8 @@ Whisper model           Language
 ### Adding recordings
 
 - Type or paste a path into **File or folder**. As you type a grey suggestion appears; press the **right arrow** to accept it.
-- Press **Enter** (or click **Add to queue**). The box clears so you can add another.
+- Press **Enter** (or click **Add to queue**) for the quick route: the recordings are queued straight away with the model, language and output folder shown on the form, and no export. The box clears so you can add another.
+- Or click **…** to browse and choose several, and review them first (below).
 - **A folder adds every recording inside it** (audio and video: mp4, mkv, mov, webm, avi, m4v, m4a, mp3, wav, flac, ogg, opus, aac), in name order. Only files directly in that folder are added, not subfolders.
 - Files that **already have a result** (a `.json` with the same name, in the output folder or next to the recording) are skipped, and Howl tells you how many. So you can point it at the same folder again later and it only picks up the new recordings.
 - **Output folder**: leave blank to put each result next to its recording, or choose a folder (the same suggestions apply; the folder is created if needed).
@@ -56,6 +57,46 @@ Click **…** next to **File or folder** to browse instead of typing. It's a thr
 The browser opens where the box points (or your home folder), and only shows folders and audio/video files. Everything you choose is queued with the model, language and output folder currently shown on the form.
 
 The **…** next to **Output folder** opens the same browser showing only folders: **Enter** picks the highlighted folder, or **c** picks the folder you're standing in (handy in a brand-new empty folder).
+
+### Choosing an output folder and an export profile for each file
+
+When you choose recordings with the **…** browser, a review screen opens before anything is queued:
+
+```
+ #  File              Output             Profile    Meeting name
+ 1  standup.mp4       ~/transcripts      meetings   Standup
+ 2  client-call.mp4   ~/transcripts      meetings   Client call
+ 3  interview.mp4     next to recording  -          -
+```
+
+Each row has its own **Output** folder and **Profile**. Rows start with the output folder from the form and no profile. Press **Enter** (or **Ctrl+S**, or click **Add to queue**) when you're happy.
+
+| Key | What it does |
+|---|---|
+| **o** | Choose this file's output folder (opens the browser; **Enter** picks the highlighted folder, **c** the one you're in) |
+| **p** | Choose this file's export profile, or "(no export)" |
+| **t** | Set this file's meeting name (used to name the note and the audio file) |
+| **O** / **P** | Set the output folder / profile for **every** file at once |
+| **d** | **Same as the file above**: copy the previous row's output folder and profile onto this one |
+| **D** | **Fill down**: copy this row's output folder and profile onto every row below |
+| **r** | Reset this row to the form's defaults |
+| **x** | Take this file out of the batch |
+| **Esc** | Go back without queuing anything |
+
+Common ways to use it:
+
+- *Everything the same:* press **O** and **P** once.
+- *Mostly the same, one different:* **O**/**P** for all, then **o**/**p** on the odd one.
+- *A run that matches the file above:* **d** on each row, or set the first row and press **D** to fill the rest.
+- *Different destinations per file:* set each row with **o**, **p** and **t**.
+
+**What a profile does here.** A file with a profile is **exported to your notes automatically as soon as its transcription finishes**, using the profile's folder, template, heading and audio settings ([Export profiles](profiles.md)). The meeting name starts as the recording's file name without any date stamp (`2026-09-23 Weekly T3.mp4` becomes "Weekly T3"; a file named only by a timestamp becomes "Recording"), so rename those with **t**. A file with no profile is only transcribed.
+
+That first export is of the raw transcript: speakers Howl recognises are named, the rest appear as `SPEAKER_00` and so on. You can open the result afterwards, name speakers, fix and tidy it, and press **E** to export again with the same title: the earlier block is **replaced**, not duplicated. See [Export profiles](profiles.md#exporting-again).
+
+The **Export** column on the queue screen shows how each one is going: `→ meetings` (waiting), `exporting…`, `exported` or `export failed` (select the job to read why in its log). A failed export never marks the transcription as failed, and it doesn't stop the queue.
+
+If you have no profiles yet, the review screen tells you how to make one: open any finished result, press **E**, and use **Create example profile** or **New profile**.
 
 ### Watching and managing jobs
 

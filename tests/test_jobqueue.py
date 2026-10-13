@@ -110,3 +110,45 @@ def test_media_files_picks_audio_and_video_only(tmp_path):
     (tmp_path / "sub").mkdir()
     (tmp_path / "sub" / "e.mp4").write_text("x")
     assert [p.name for p in media_files(tmp_path)] == ["a.wav", "b.MP4", "d.m4a"]
+
+
+def test_after_hook_runs_only_for_finished_jobs_and_before_the_next_one_starts():
+    async def go():
+        order = []
+
+        async def after(job):
+            order.append(("after", job.src.name, job.status))
+            await asyncio.sleep(0.2)                         # slow follow-up: the next job must wait for it
+            order.append(("after-done", job.src.name))
+
+        q = JobQueue(py("import sys; sys.exit(0 if 'ok' in 'SRC' else 1)"),
+                     on_change=lambda j: order.append(("start", j.src.name)) if j.status == RUNNING else None, after=after)
+        q.add("ok1.wav", None, "small", None)
+        q.add("bad.wav", None, "small", None)
+        q.add("ok2.wav", None, "small", None)
+        q.start()
+        await wait_done(q)
+        assert order == [("start", "ok1.wav"), ("after", "ok1.wav", DONE), ("after-done", "ok1.wav"),
+                         ("start", "bad.wav"),                           # failed: no follow-up
+                         ("start", "ok2.wav"), ("after", "ok2.wav", DONE), ("after-done", "ok2.wav")]
+    run(go())
+
+
+def test_a_failing_after_hook_is_logged_and_the_queue_carries_on():
+    async def go():
+        async def after(job):
+            raise RuntimeError("boom")
+
+        q = JobQueue(py("print('ok')"), after=after)
+        a, b = q.add("a.wav", None, "small", None), q.add("b.wav", None, "small", None)
+        q.start()
+        await wait_done(q)
+        assert (a.status, b.status) == (DONE, DONE) and "follow-up failed: RuntimeError: boom" in a.log[-1]
+    run(go())
+
+
+def test_jobs_carry_their_profile_and_title():
+    q = JobQueue(py("pass"))
+    plain, exported = q.add("a.wav", None, "small", None), q.add("b.wav", None, "small", None, "meetings", "Team sync")
+    assert (plain.profile, plain.title, plain.export) == (None, None, "")
+    assert (exported.profile, exported.title, exported.export) == ("meetings", "Team sync", "")
