@@ -7,7 +7,7 @@ import pytest
 from howl import pipeline
 from howl.cli import main
 from howl.config import ConfigError, config_path, effective, load_config, save_config
-from howl.doctor import FAIL, INFO, OK, WARN, check_config, check_ffmpeg, check_huggingface, check_torch, install_hint, \
+from howl.doctor import FAIL, INFO, OK, WARN, install_source, reinstall_command, check_config, check_ffmpeg, check_huggingface, check_torch, install_hint, \
     render, run_checks, whisper_repo
 from howl.hardware import Gpu, Hardware, Recommendation, recommend
 
@@ -43,7 +43,7 @@ def test_ffmpeg_missing_is_a_failure_and_ffplay_only_a_warning(monkeypatch):
 def test_torch_check_flags_a_cpu_build_on_a_gpu_machine(monkeypatch):
     fake_torch(monkeypatch)
     (c,) = check_torch(rec("cuda"))
-    assert c.status == WARN and "can't use the GPU" in c.detail and "GPU build" in c.fix
+    assert c.status == WARN and "can't use the GPU" in c.detail and "[cu124]" in c.fix and c.fix.startswith("uv tool install --force")
     (c,) = check_torch(rec("cpu"))
     assert c.status == OK and "CPU-only build" in c.detail
     fake_torch(monkeypatch, "2.5.1+cu124", True, "12.4", "NVIDIA GeForce RTX 3080")
@@ -179,3 +179,35 @@ def test_cpu_failures_are_not_swallowed_and_gpu_success_is_not_retried(monkeypat
     monkeypatch.setattr(pipeline, "_whisper_once", lambda *a: calls.append(a[-2:]) or ([], "en"))
     pipeline.transcribe_words(tmp_path / "a.wav", "small", None, lambda m: None, "cuda", "float16")
     assert calls == [("cuda", "float16")]
+
+
+def fake_dist(monkeypatch, direct_url):
+    from importlib import metadata
+    monkeypatch.setattr(metadata, "distribution", lambda name: types.SimpleNamespace(read_text=lambda f: direct_url))
+
+
+def test_install_source_and_reinstall_commands(monkeypatch):
+    fake_dist(monkeypatch, '{"url":"file:///home/alex/Git/howl","dir_info":{"editable":true}}')
+    assert install_source() == ("editable", "/home/alex/Git/howl")
+    assert reinstall_command("cu124") == 'uv tool install --force --editable "/home/alex/Git/howl[cu124]"'
+    fake_dist(monkeypatch, '{"url":"file:///opt/howl-src","dir_info":{}}')
+    assert reinstall_command("cpu") == 'uv tool install --force "/opt/howl-src[cpu]"'
+    fake_dist(monkeypatch, '{"url":"ssh://git@github.com/StraySignal/howl.git","vcs_info":{"vcs":"git"}}')
+    assert reinstall_command("cu124") == 'uv tool install --force "howl[cu124] @ git+ssh://git@github.com/StraySignal/howl.git"'
+    fake_dist(monkeypatch, "null")
+    assert install_source() is None and "[cpu]" in reinstall_command("cpu")
+    fake_dist(monkeypatch, "{not json")
+    assert install_source() is None
+
+
+def test_windows_file_url_becomes_a_windows_path(monkeypatch):
+    fake_dist(monkeypatch, '{"url":"file:///C:/Users/alex/howl","dir_info":{"editable":true}}')
+    kind, path = install_source()
+    assert kind == "editable" and path.replace("\\", "/").lstrip("/").endswith("Users/alex/howl")
+
+
+def test_gpu_build_without_a_gpu_is_informational_with_a_cpu_reinstall(monkeypatch):
+    fake_dist(monkeypatch, "null")
+    fake_torch(monkeypatch, "2.5.1+cu124", cuda_ok=False, cuda_version="12.4")
+    (c,) = check_torch(rec("cpu"))
+    assert c.status == INFO and "about 2 GB smaller" in c.detail and "[cpu]" in c.fix

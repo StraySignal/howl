@@ -4,12 +4,8 @@ version = "0.1.0"
 description = "Local audio/video transcription with speaker diarization and a persistent speaker library"
 requires-python = ">=3.11,<3.13"
 dependencies = [
-    "faster-whisper>=1.0",
+    "faster-whisper>=1.1",   # 1.1+ uses CTranslate2 4.5+, which wants the cuDNN 9 that the cu124 PyTorch bundles
     "pyannote.audio>=3.3,<4",
-    # pyannote.audio 3.x needs torchaudio.AudioMetaData (removed in 2.9) and its checkpoints
-    # fail torch>=2.6 weights_only loading, so stay on torch 2.5
-    "torch>=2.2,<2.6",
-    "torchaudio>=2.2,<2.6",
     "numpy",
     "soundfile",
     # pyannote.audio 3.x passes use_auth_token=, removed in huggingface_hub 1.0
@@ -17,6 +13,14 @@ dependencies = [
     "textual>=0.80",
     "tomlkit>=0.15.1",
 ]
+
+# PyTorch comes from exactly one of these extras, so the install can match the hardware (see `howl doctor`).
+# Always install with one: with neither, Linux would pull PyPI's CUDA build (a couple of GB) onto any machine.
+# pyannote.audio 3.x needs torchaudio.AudioMetaData (removed in 2.9) and its checkpoints fail torch>=2.6
+# weights_only loading, so both extras stay on torch 2.5.
+[project.optional-dependencies]
+cpu = ["torch>=2.2,<2.6", "torchaudio>=2.2,<2.6"]    # no NVIDIA GPU, AMD, macOS: the small CPU-only build
+cu124 = ["torch>=2.2,<2.6", "torchaudio>=2.2,<2.6"]  # NVIDIA GPU with driver 525+: CUDA 12.4 build
 
 [project.scripts]
 howl = "howl.cli:main"
@@ -28,14 +32,27 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/howl"]
 
-# CPU-only torch wheels (no NVIDIA GPU on this machine); avoids ~2 GB of CUDA libs.
+[tool.uv]
+conflicts = [[{ extra = "cpu" }, { extra = "cu124" }]]
+
 [tool.uv.sources]
-torch = { index = "pytorch-cpu" }
-torchaudio = { index = "pytorch-cpu" }
+torch = [
+  { index = "pytorch-cpu", extra = "cpu" },
+  { index = "pytorch-cu124", extra = "cu124" },
+]
+torchaudio = [
+  { index = "pytorch-cpu", extra = "cpu" },
+  { index = "pytorch-cu124", extra = "cu124" },
+]
 
 [[tool.uv.index]]
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu124"
+url = "https://download.pytorch.org/whl/cu124"
 explicit = true
 
 [dependency-groups]
