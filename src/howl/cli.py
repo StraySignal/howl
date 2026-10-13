@@ -150,13 +150,15 @@ def cmd_export(args) -> int:
             d = datetime.strptime(args.date, "%Y-%m-%d")
             when = recording_time(session).replace(year=d.year, month=d.month, day=d.day)
         plan = plan_export(session, profile, args.title, when, note=Path(args.note).expanduser() if args.note else None,
-                           heading=args.heading, placement=args.placement, audio=args.audio)
+                           heading=args.heading, placement=args.placement, audio=args.audio, people=args.people)
         verb = {"create": "create", "inject": "add the transcript to", "replace": "replace the earlier transcript in"}[plan.action]
         print(f"will {verb}: {plan.note}")
         if plan.audio_dst:
             print(f"audio: {plan.audio_dst}" + (" (already exists, will be reused)" if plan.audio_exists else ""))
         if plan.action != "replace" and plan.heading:
             print(f"placement: {plan.placement} of heading {plan.heading!r}")
+        if plan.people_added:
+            print(f"people: adding {', '.join(plan.people_added)}")
         for w in plan.warnings:
             print(f"warning: {w}")
         shown = plan.block[:10]
@@ -241,6 +243,8 @@ def main(argv: list[str] | None = None) -> int:
     ex.add_argument("--heading", help="heading to place the transcript under (overrides the profile; \"\" = end of note)")
     ex.add_argument("--placement", choices=["start", "end", "before"], help="where, relative to the heading")
     ex.add_argument("--audio", action=argparse.BooleanOptionalAction, default=None, help="extract and embed the audio")
+    ex.add_argument("--people", action=argparse.BooleanOptionalAction, default=None,
+                    help="add named speakers to the note's people list (default: the profile's people_property)")
     ex.add_argument("--media", help="original recording (if not found automatically)")
     ex.add_argument("--dry-run", action="store_true", help="show what would happen, write nothing")
     ex.add_argument("-y", "--yes", action="store_true", help="don't ask for confirmation")
