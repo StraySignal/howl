@@ -62,7 +62,10 @@ def save_config(values: dict, path: Path | None = None) -> Path:
     """Update the file with `values`, keeping any comments already in it."""
     path = path or config_path()
     _validate(values)
-    doc = tomlkit.parse(path.read_text()) if path.exists() else tomlkit.document()
+    try:
+        doc = tomlkit.parse(path.read_text()) if path.exists() else tomlkit.document()
+    except tomlkit.exceptions.ParseError as e:
+        raise ConfigError(f"{path} isn't valid TOML ({e}); fix or delete it, then save again") from None
     for k, v in values.items():
         doc[k] = v
     path.parent.mkdir(parents=True, exist_ok=True)

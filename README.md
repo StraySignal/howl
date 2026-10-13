@@ -14,7 +14,7 @@ Transcribes recordings on your own computer, works out who said what, **learns p
 # install (Linux / macOS); Windows: scripts\install.ps1
 bash scripts/install.sh --source .
 
-howl                       # the main menu: transcribe, review, export, and more
+howl                       # the main menu: transcribe, review past work, profiles, speakers, settings
 howl meeting.mp4           # or straight from the command line
 howl tui meeting.json      # review the result: p play, n name a speaker, E export
 ```

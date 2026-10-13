@@ -34,9 +34,20 @@ ITEMS = [
     MenuItem("s", "Speaker library", "who Howl knows; rename, remove, move", "speakers"),
     MenuItem("e", "Export profiles", "edit, copy or delete the ones you have", "profiles"),
     MenuItem("n", "New export profile", "set up a new destination in your notes", "newprofile"),
+    MenuItem("c", "Settings & health check", "model, GPU, what's installed", "settings"),
+    MenuItem("u", "Guided setup", "re-run the setup wizard", "setup"),
     MenuItem("?", "Help", "keys, and where the documentation is", "help"),
     MenuItem("x", "Quit", "", "quit"),
 ]
+def run_setup_wizard() -> int:
+    """Run `howl setup` in the terminal we've just been suspended to (a function so tests can substitute it)."""
+    from .setup_wizard import Wizard
+
+    code = Wizard().run()
+    input("\nPress Enter to go back to Howl...")
+    return code
+
+
 WIDTH = 72
 BLURB_MAX = WIDTH - 34   # what fits after the key and label columns
 
@@ -157,6 +168,22 @@ class MenuScreen(Screen):
             self.notify("Choose a transcript file (.json), not a folder.", severity="warning")
             return
         self.app.open_result(picked[0])
+
+    def go_settings(self) -> None:
+        from .settings_screen import SettingsScreen
+        self.app.push_screen(SettingsScreen())
+
+    def go_setup(self) -> None:
+        """Leave the full-screen UI, run the (plain terminal) setup wizard, then come back."""
+        from textual.app import SuspendNotSupported
+        try:
+            with self.app.suspend():
+                code = run_setup_wizard()
+        except SuspendNotSupported:
+            self.notify("Guided setup needs a real terminal. Quit and run `howl setup` instead.", severity="warning")
+            return
+        self.notify("Setup finished." if code == 0 else "Setup stopped or reported problems: run `howl doctor` to see what's left.",
+                    severity="information" if code == 0 else "warning", timeout=8)
 
     def go_help(self) -> None:
         from .help_screen import HelpScreen

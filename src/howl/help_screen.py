@@ -19,6 +19,17 @@ HELP = """\
 
 ## Main menu
 Press the letter shown next to an item, or move with the arrow keys and press **Enter**.
+| Key | |
+|---|---|
+| **t** | Transcribe one recording: choose where the files go, or export into your notes |
+| **q** | Transcribe many: a queue, each file with its own folder or profile |
+| **p** | Past transcripts: reopen, edit, name speakers, export |
+| **o** | Open a transcript from disk |
+| **s** | Speaker library: who Howl knows; rename, remove, move to another computer |
+| **e**, **n** | Export profiles: edit, copy, delete; make a new one |
+| **c** | Settings and a health check of this computer |
+| **u** | Guided setup (the wizard) |
+| **?**, **x** | This help; quit |
 
 ## Choosing files and folders (the **…** buttons)
 | Key | |

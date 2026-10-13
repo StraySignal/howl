@@ -78,6 +78,8 @@ It walks through, in order:
 7. **A notes export profile**: your vault folder, where notes go, the template, heading and so on, checked against the real folder. (See [Export profiles](profiles.md).)
 8. **A self-test**: a short generated sound run through the whole pipeline. It reports how long it took and whether it really used the GPU. If a GPU was available but the run fell back to the CPU, it shows why. The first run on a computer can take a minute or two.
 
+You can run the wizard again from the main menu (**Guided setup**, press **u**): the screen steps aside so the wizard can use your terminal, then returns. If your terminal can't do that, it tells you to run `howl setup` yourself.
+
 At any time, `howl doctor` repeats the checks (hardware, ffmpeg, PyTorch build, Hugging Face access, downloaded models) without changing anything, and prints the fix for each problem.
 
 ## Installing by hand

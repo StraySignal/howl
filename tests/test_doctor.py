@@ -123,6 +123,9 @@ def test_config_defaults_validation_and_comment_preserving_save(tmp_path):
     p.write_text("model = [")
     with pytest.raises(ConfigError, match="not valid TOML"):
         load_config(p)
+    with pytest.raises(ConfigError, match="isn't valid TOML"):          # saving into a broken file explains it instead of crashing
+        save_config({"model": "tiny"}, p)
+    assert p.read_text() == "model = ["
 
 
 def test_cli_config_show_and_set(capsys):

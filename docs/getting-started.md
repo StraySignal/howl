@@ -1,5 +1,20 @@
 # Getting started
 
+Run `howl` and you get the **main menu**. Everything is reached from there, by pressing the letter next to an item (or arrow keys and **Enter**), and **Esc** always goes back:
+
+| Key | Item | What it's for |
+|---|---|---|
+| **t** | Transcribe a recording | One file; choose where the files go, or export into your notes |
+| **q** | Transcribe many | A queue, each file with its own folder or profile |
+| **p** | Past transcripts | Reopen, edit, name speakers, export: [Past transcripts](past-transcripts.md) |
+| **o** | Open a transcript… | Pick one from disk |
+| **s** | Speaker library | Who Howl knows; rename, remove, move: [Speakers](speakers.md) |
+| **e** / **n** | Export profiles / New export profile | [Export profiles](profiles.md) |
+| **c** | Settings & health check | Model, GPU, what's installed: [Hardware and models](hardware-and-models.md) |
+| **u** | Guided setup | Re-run the setup wizard |
+| **?** / **x** | Help / Quit | |
+
+
 This takes you from a recording to a named, tidied transcript. It assumes Howl is [installed](installation.md) and `howl setup` has been run.
 
 ## 1. Transcribe a recording
