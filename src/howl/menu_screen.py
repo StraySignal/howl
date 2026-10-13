@@ -29,6 +29,7 @@ class MenuItem:
 ITEMS = [
     MenuItem("t", "Transcribe a recording", "one file: choose where it goes", "transcribe"),
     MenuItem("q", "Transcribe many", "a batch, per-file folders and profiles", "queue"),
+    MenuItem("p", "Past transcripts", "reopen, edit, name speakers, export", "history"),
     MenuItem("o", "Open a transcript…", "pick one from disk to edit or export", "open"),
     MenuItem("?", "Help", "keys, and where the documentation is", "help"),
     MenuItem("x", "Quit", "", "quit"),
@@ -125,6 +126,10 @@ class MenuScreen(Screen):
     def go_queue(self) -> None:
         from .queue_screen import QueueScreen
         self.app.push_screen(QueueScreen())
+
+    def go_history(self) -> None:
+        from .history_screen import HistoryScreen
+        self.app.push_screen(HistoryScreen())
 
     def go_open(self) -> None:
         self.app.push_screen(BrowserScreen(Path.home(), "files", frozenset({".json"}), "Open a transcript (.json)"),

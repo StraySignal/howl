@@ -25,7 +25,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from . import formats
+from . import formats, history
 from .library import DEFAULT_THRESHOLD, SpeakerLibrary
 from .session import Session, apply_library, write_outputs
 
@@ -91,6 +91,7 @@ def cmd_transcribe(args) -> int:
             shutil.copy2(json_path, kept)
             log(f"kept the earlier result as {kept.name}")
         write_outputs(result, json_path, fmts)
+        history.record(json_path, src.name, model)
         named = [f"{l}={i['name']}" for l, i in result["speakers"].items() if i["name"]]
         log(f"wrote {json_path} (+{', '.join(fmts)}); recognised: {', '.join(named) or 'nobody'}")
         if args.export_profile:

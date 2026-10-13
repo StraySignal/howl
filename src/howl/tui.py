@@ -10,6 +10,7 @@ from pathlib import Path
 
 from textual.app import App
 
+from . import history
 from .jobqueue import DEFAULT_FORMATS, DONE, QUEUED, RUNNING, Job, JobQueue
 from .menu_screen import MenuScreen
 from .modals import ChoiceModal
@@ -66,6 +67,7 @@ class HowlApp(App):
         except (OSError, ValueError) as e:  # missing file, bad JSON, or not a howl result
             self.notify(f"Can't open {path.name}: {e}", severity="error")
             return
+        history.ensure(path)                       # a transcript opened from disk joins the Past transcripts list
         self.push_screen(screen)
 
     def profile_names(self) -> list[str]:
