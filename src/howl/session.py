@@ -7,6 +7,8 @@ The first save of a result copies the untouched original to `<name>.json.orig`.
 """
 from __future__ import annotations
 
+import copy
+import functools
 import json
 import shutil
 from pathlib import Path
@@ -38,6 +40,38 @@ def apply_library(result: dict, lib: SpeakerLibrary, threshold: float = DEFAULT_
         info["name"], info["score"] = (hit[0], round(hit[1], 3)) if hit else (None, None)
 
 
+HISTORY = 100  # undo steps kept per open result
+NEW_SPEAKER = "__new__"  # pass to Session.reassign to move a section to a brand-new speaker
+
+
+def _undoable(description: str):
+    """Make a mutating Session method undoable (one step per outermost call).
+
+    Snapshots the editable state (sections, speakers, voice data) and the speaker library before the
+    call. If the call changes nothing, no step is recorded; if it raises, it is rolled back.
+    """
+    def deco(method):
+        @functools.wraps(method)
+        def wrapper(self, *args, **kwargs):
+            before = self._snapshot(description)
+            self._depth += 1
+            try:
+                msg = method(self, *args, **kwargs)
+            except Exception:
+                self._depth -= 1
+                if self._differs(before):  # leave no half-applied edit behind (but don't touch files if nothing changed)
+                    self._restore(before)
+                raise
+            self._depth -= 1
+            if self._depth == 0 and self._differs(before):  # nested calls (rename -> clear_name) count once
+                self._undo.append(before)
+                del self._undo[:-HISTORY]
+                self._redo.clear()
+            return msg
+        return wrapper
+    return deco
+
+
 class Session:
     def __init__(self, path: Path, media: Path | None = None, library: SpeakerLibrary | None = None):
         self.path = Path(path)
@@ -51,6 +85,9 @@ class Session:
         if self.upgraded:
             split_all(self.result)  # legacy paragraphs -> one section per sentence, like new runs
         self._media_override = Path(media) if media else None
+        self._undo: list[dict] = []
+        self._redo: list[dict] = []
+        self._depth = 0
 
     # ---- reading -------------------------------------------------------------------
 
@@ -112,6 +149,7 @@ class Session:
 
     # ---- speaker naming ------------------------------------------------------------
 
+    @_undoable("name speaker")
     def rename(self, label: str, name: str) -> str:
         """Name a speaker and enroll (or update) their voice sample in the library."""
         name = name.strip()
@@ -131,6 +169,7 @@ class Session:
         self.save()
         return msg
 
+    @_undoable("accept match")
     def accept(self, label: str) -> str:
         """Confirm an auto-match: keeps the name and adds this voice as a library sample."""
         name = self.speakers[label].get("name")
@@ -138,6 +177,7 @@ class Session:
             return f"{label} has no name to accept"
         return self.rename(label, name)
 
+    @_undoable("clear name")
     def clear_name(self, label: str) -> str:
         """Mark a speaker as unknown: drops their library sample and stops auto-matching them."""
         self.lib.unenroll_source(self._key(label))
@@ -145,6 +185,7 @@ class Session:
         self.save()
         return f"{label} cleared"
 
+    @_undoable("re-match speakers")
     def rematch(self, threshold: float = DEFAULT_THRESHOLD) -> str:
         """Re-run library matching (picks up people enrolled since this result was made)."""
         before = {l: i.get("name") for l, i in self.speakers.items()}
@@ -154,6 +195,7 @@ class Session:
             self.save()
         return f"re-matched: {len(changed)} speaker{'s' if len(changed) != 1 else ''} changed"
 
+    @_undoable("merge speakers")
     def merge(self, src: str, dst: str) -> str:
         """Fold speaker `src` into `dst` (one person that diarization split in two).
 
@@ -200,6 +242,7 @@ class Session:
         self.speakers[label] = {"name": None, "score": None, "manual": False}
         return label
 
+    @_undoable("edit text")
     def edit_text(self, index: int, text: str) -> str:
         text = " ".join(text.split())
         if not text:
@@ -212,10 +255,13 @@ class Session:
         self.save()
         return "text updated"
 
+    @_undoable("reassign section")
     def reassign(self, index: int, label: str) -> str:
-        """Give a section to another speaker. A speaker left with no sections is removed."""
+        """Give a section to another speaker (NEW_SPEAKER creates one). A speaker left with no sections is removed."""
         sec = self.sections[index]
         old = sec["speaker"]
+        if label == NEW_SPEAKER:
+            label = self.new_speaker()
         if label not in self.speakers:
             raise KeyError(label)
         if old == label:
@@ -230,6 +276,7 @@ class Session:
         self.save()
         return msg
 
+    @_undoable("join sections")
     def join(self, index: int) -> str:
         """Join a section with the one after it (same speaker) into one timecoded section."""
         if index + 1 >= len(self.sections):
@@ -241,6 +288,7 @@ class Session:
         self.save()
         return "joined with the next section"
 
+    @_undoable("join turn")
     def join_turn(self, index: int) -> str:
         """Join a section with every following section by the same speaker (their whole turn)."""
         speaker, end = self.sections[index]["speaker"], index
@@ -255,6 +303,7 @@ class Session:
         self.save()
         return f"joined {end - index + 1} sections"
 
+    @_undoable("split section")
     def split(self, index: int) -> str:
         """Split a joined section back into one section per sentence."""
         sec = self.sections[index]
@@ -263,3 +312,46 @@ class Session:
         self.sections[index:index + 1] = split_section(sec)
         self.save()
         return f"split into {len(sec['parts'])} sections"
+
+    # ---- undo / redo ---------------------------------------------------------------
+
+    def _state(self) -> tuple:
+        return (self.result["utterances"], self.result["speakers"], self.result["embeddings"])
+
+    def _snapshot(self, description: str) -> dict:
+        return {"desc": description, "state": copy.deepcopy(self._state()), "lib": copy.deepcopy(self.lib.people)}
+
+    def _differs(self, snap: dict) -> bool:
+        return self._state() != snap["state"] or self.lib.people != snap["lib"]
+
+    def _restore(self, snap: dict) -> None:
+        """Put the sections, speakers and speaker library back to a snapshot, and re-save."""
+        self.result["utterances"], self.result["speakers"], self.result["embeddings"] = copy.deepcopy(snap["state"])
+        if self.lib.people != snap["lib"]:
+            self.lib.people = copy.deepcopy(snap["lib"])
+            self.lib.save()
+        self.save()
+
+    @property
+    def can_undo(self) -> bool:
+        return bool(self._undo)
+
+    @property
+    def can_redo(self) -> bool:
+        return bool(self._redo)
+
+    def undo(self) -> str:
+        if not self._undo:
+            return "nothing to undo"
+        snap = self._undo.pop()
+        self._redo.append(self._snapshot(snap["desc"]))
+        self._restore(snap)
+        return f"undid: {snap['desc']}"
+
+    def redo(self) -> str:
+        if not self._redo:
+            return "nothing to redo"
+        snap = self._redo.pop()
+        self._undo.append(self._snapshot(snap["desc"]))
+        self._restore(snap)
+        return f"redid: {snap['desc']}"
