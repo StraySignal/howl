@@ -23,6 +23,7 @@ uv run hf auth login
 ## Use
 
 ```bash
+howl                                                 # interactive TUI: pick a file + output folder, watch progress
 howl meeting.mp4                                     # same as `howl transcribe`; writes meeting.json/.md/.srt next to the file
 howl show meeting.json                      # who is SPEAKER_00 / _01 ...
 howl name meeting.json SPEAKER_01 "Alice"   # names them and enrolls their voice
@@ -36,4 +37,12 @@ Library: `~/.local/share/howl/speakers.json` (embeddings only, no audio). The re
 
 ## Layout
 
+`tui.py` is a thin front-end: it runs `howl transcribe` as a subprocess and streams its output (Tab completes paths; Cancel kills the run).
+
 `pipeline.py` (transcribe, diarize, merge) and `library.py` (speaker store) have no CLI code, so a TUI can import them directly.
+
+## Tests
+
+```bash
+uv run pytest
+```

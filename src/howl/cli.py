@@ -1,5 +1,7 @@
 """howl command line interface.
 
+  howl                               open the interactive TUI
+  howl tui [FILE]                    same, optionally with an input file pre-filled
   howl FILE...                       shorthand for `howl transcribe FILE...`
   howl transcribe FILE...            transcribe + diarize + auto-label known speakers
   howl show RESULT.json              who is who (talk time + sample lines)
@@ -85,6 +87,12 @@ def existing_formats(json_path: Path) -> list[str]:
     return [f for f in formats.RENDERERS if json_path.with_suffix("." + f).exists()]
 
 
+def cmd_tui(args) -> int:
+    from .tui import main as tui_main  # imported lazily: Textual isn't needed for plain CLI use
+
+    return tui_main(args.file)
+
+
 def cmd_show(args) -> int:
     _, result = load_result(args.result)
     for label, info in result["speakers"].items():
@@ -155,6 +163,10 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("--threshold", type=float, default=DEFAULT_THRESHOLD, help="min cosine similarity to auto-label")
     t.set_defaults(func=cmd_transcribe)
 
+    ui = sub.add_parser("tui", help="interactive terminal UI")
+    ui.add_argument("file", nargs="?", help="input file to pre-fill")
+    ui.set_defaults(func=cmd_tui)
+
     s = sub.add_parser("show", help="summarise speakers in a result")
     s.add_argument("result")
     s.set_defaults(func=cmd_show)
@@ -177,8 +189,10 @@ def main(argv: list[str] | None = None) -> int:
     sp.set_defaults(func=cmd_speakers)
 
     argv = sys.argv[1:] if argv is None else list(argv)
+    if not argv:
+        argv = ["tui"]  # bare `howl` opens the TUI
     # `howl meeting.mp4` is shorthand for `howl transcribe meeting.mp4`
-    if argv and argv[0] not in sub.choices and argv[0] not in ("-h", "--help"):
+    elif argv[0] not in sub.choices and argv[0] not in ("-h", "--help"):
         argv.insert(0, "transcribe")
     args = ap.parse_args(argv)
     return args.func(args)
