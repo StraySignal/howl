@@ -18,7 +18,7 @@ from textual.widgets.option_list import Option
 from .formats import _ts
 from .modals import ChoiceModal, InputModal, NameModal
 from .player import Player
-from .session import Session
+from .session import NEW_SPEAKER, Session
 
 # Distinct, readable on dark and light terminals.
 PALETTE = ["cyan", "magenta", "yellow", "green", "blue", "red", "bright_cyan", "bright_magenta"]
@@ -38,6 +38,8 @@ class ResultScreen(Screen):
         Binding("J", "join_turn", "Join turn"),
         Binding("u", "split", "Split"),
         Binding("r", "rematch", "Re-match"),
+        Binding("ctrl+z", "undo", "Undo"),
+        Binding("ctrl+y", "redo", "Redo"),
         Binding("E", "export", "Export"),
         Binding("f", "toggle_filter", "Filter"),
         Binding("tab", "switch_pane", "Switch pane"),
@@ -260,13 +262,12 @@ class ResultScreen(Screen):
             return
         current = self.session.sections[idx]["speaker"]
         options = [(f"{l}  {self.session.stats(l)['name'] or '-'}", l) for l in self.session.labels() if l != current]
-        options.append(("(new speaker)", "__new__"))
+        options.append(("(new speaker)", NEW_SPEAKER))
 
         def done(choice: str | None) -> None:
             if choice is None:
                 return
-            label = self.session.new_speaker() if choice == "__new__" else choice
-            self.notify(self.session.reassign(idx, label))
+            self.notify(self.session.reassign(idx, choice))   # choice is a label, or NEW_SPEAKER
             self.refresh_all(idx)
 
         self.app.push_screen(ChoiceModal("Give this section to:", options), done)
@@ -285,6 +286,17 @@ class ResultScreen(Screen):
 
     def action_split(self) -> None:
         self._join(self.session.split)
+
+    def _history(self, method) -> None:
+        idx = self.highlighted_section()
+        self.notify(method())
+        self.refresh_all(min(idx, len(self.session.sections) - 1) if idx is not None else None)
+
+    def action_undo(self) -> None:
+        self._history(self.session.undo)
+
+    def action_redo(self) -> None:
+        self._history(self.session.redo)
 
     def action_export(self) -> None:
         from .export_screen import ExportScreen  # lazy: only loaded when you export
