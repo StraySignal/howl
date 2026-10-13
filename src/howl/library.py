@@ -116,6 +116,25 @@ class SpeakerLibrary:
             self.save()
         return new_people, samples_added
 
+    def rename(self, old: str, new: str) -> int:
+        """Rename a person. If `new` already exists the two are combined. Returns how many samples `new` now has.
+
+        This changes the library only: transcripts you already named keep the name they were given.
+        """
+        new = new.strip()
+        if old not in self.people:
+            raise KeyError(old)
+        if not new:
+            raise ValueError("a name can't be empty")
+        if new != old:
+            self.people.setdefault(new, []).extend(self.people.pop(old))
+            self.save()
+        return len(self.people[new])
+
+    def sources(self, name: str) -> list[str]:
+        """Which recordings a person's voice samples came from (result file names), for display."""
+        return sorted({Path(s["src"].split("#")[0]).name for s in self.people.get(name, []) if s.get("src")})
+
     def remove(self, name: str) -> bool:
         found = self.people.pop(name, None) is not None
         if found:

@@ -15,7 +15,7 @@ Run `howl COMMAND --help` for the full option list.
 | `howl relabel RESULT.json…` | Re-match results against the speaker library |
 | `howl merge RESULT.json SRC DST` | Fold one speaker into another |
 | `howl tidy RESULT.json` | Join consecutive same-speaker sentences into blocks |
-| `howl speakers [list\|remove NAME\|export FILE\|import FILE]` | Manage and move the speaker library |
+| `howl speakers [list\|remove NAME\|rename OLD NEW\|export FILE\|import FILE]` | Manage and move the speaker library |
 | `howl export RESULT.json -p PROFILE -t TITLE` | Write the transcript into a note |
 | `howl profile [list\|show NAME\|init]` | Export profiles |
 | `howl config [show\|set KEY VALUE]` | Default model / device / precision |
@@ -62,7 +62,18 @@ Run `howl COMMAND --help` for the full option list.
 | **↑** / **↓**, **Enter** | Move, choose |
 | **x** or **Ctrl+Q** | Quit (asks first if a transcription is running) |
 
-The lettered items: **t** Transcribe a recording, **q** Transcribe many, **p** Past transcripts, **o** Open a transcript, **e** Export profiles, **n** New export profile, **?** Help.
+The lettered items: **t** Transcribe a recording, **q** Transcribe many, **p** Past transcripts, **o** Open a transcript, **s** Speaker library, **e** Export profiles, **n** New export profile, **?** Help.
+
+### Speaker library
+
+| Key | Action |
+|---|---|
+| **Enter** | Which recordings this voice came from |
+| **r** | Rename (combines if the name exists) |
+| **d** | Remove (asks first) |
+| **x** | Export the library |
+| **i** | Import a library |
+| **Esc** | Back |
 
 ### Export profiles
 
