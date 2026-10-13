@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import argparse
+import shutil
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -85,6 +86,10 @@ def cmd_transcribe(args) -> int:
             "utterances": pipeline.merge(words, turns),
         }
         apply_library(result, lib, args.threshold)
+        if json_path.exists():   # re-transcribing would otherwise destroy any naming and edits in the old result
+            kept = json_path.with_name(json_path.name + ".previous")
+            shutil.copy2(json_path, kept)
+            log(f"kept the earlier result as {kept.name}")
         write_outputs(result, json_path, fmts)
         named = [f"{l}={i['name']}" for l, i in result["speakers"].items() if i["name"]]
         log(f"wrote {json_path} (+{', '.join(fmts)}); recognised: {', '.join(named) or 'nobody'}")

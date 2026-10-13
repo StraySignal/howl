@@ -4,7 +4,21 @@ This takes you from a recording to a named, tidied transcript. It assumes Howl i
 
 ## 1. Transcribe a recording
 
-**With the interactive screen** (easiest): run `howl` to open the main menu, choose **Transcribe many** (press **q**), type or paste the path to a recording into **File or folder**, and press **Enter**. As you type, a grey suggestion appears; press the **right arrow** to accept it. The job appears in the list and starts running; select it to watch its log. When its status turns green (`done`), select it and press **Enter** (or click **View result**) to open it.
+**With the menu** (easiest): run `howl`, choose **Transcribe a recording** (press **t**), and fill in the form:
+
+| Field | What it's for |
+|---|---|
+| **Recording** | Type or paste a path (the right arrow accepts the grey suggestion), or click **…** to browse |
+| **Save the transcript files in** | A folder of your choice; blank means next to the recording. Click **…** to browse for it |
+| **Markdown / Subtitles / Plain text** | Which readable files to write. The `.json` (the real result) is always written |
+| **Also export into your notes with** | Optional: pick an [export profile](profiles.md) and the transcript is filed into your notes as soon as it's done. Then give the **meeting name** (it starts as the recording's file name, minus a date stamp) |
+| **Whisper model**, **Language**, **Min / Max speakers** | The model to use (your default is preselected), the language (blank detects it), and how many people were speaking if you know |
+
+Press **Start** (or **Ctrl+S**). A progress screen shows the status and a live log; when it's done, **Open transcript** takes you straight to the viewer. You can leave with **Esc** at any time: the transcription carries on in the background, and the menu shows it.
+
+If a transcript of that recording already exists where it's going to be saved, Howl asks before replacing it, and keeps the old one as `NAME.json.previous` so your naming and edits aren't lost.
+
+To transcribe a whole folder, or several files in one go, use **Transcribe many** (press **q** on the menu): see [Transcribing many files](queue.md).
 
 **From the command line:**
 
@@ -19,9 +33,8 @@ howl meeting.mp4 --out-dir ~/transcripts         # put the results somewhere els
 howl meeting.mp4 --model medium                  # a more accurate (slower) model
 howl meeting.mp4 --language en                   # skip language detection
 howl meeting.mp4 --min-speakers 2 --max-speakers 4   # if you know how many people there were
+howl meeting.mp4 --export-profile meetings       # also file it into your notes
 ```
-
-Many files at once: see [Transcribing many files](queue.md).
 
 ## 2. Look at the result
 

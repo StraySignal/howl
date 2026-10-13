@@ -62,6 +62,17 @@ Run `howl COMMAND --help` for the full option list.
 | **↑** / **↓**, **Enter** | Move, choose |
 | **x** or **Ctrl+Q** | Quit (asks first if a transcription is running) |
 
+The lettered items: **t** Transcribe a recording, **q** Transcribe many, **o** Open a transcript, **?** Help.
+
+### Transcribe a recording
+
+| Key | Action |
+|---|---|
+| **Ctrl+S**, or **Enter** in a text box | Start |
+| **Esc** | Back to the menu |
+
+The progress screen that follows: **Esc** returns to the menu (the transcription keeps running); the **Cancel**, **Open transcript** and **Back to menu** buttons do what they say.
+
 ### Queue screen
 
 | Key | Action |

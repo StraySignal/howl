@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Awaitable, Callable
 
 MEDIA_EXTENSIONS = frozenset({".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v", ".m4a", ".mp3", ".wav", ".flac", ".ogg", ".opus", ".aac"})
+DEFAULT_FORMATS = "md,srt"
 _WROTE = re.compile(r"wrote (.+\.json) ")  # the CLI's final line names the result file
 
 QUEUED, RUNNING, DONE, FAILED, CANCELLED = "queued", "running", "done", "failed", "cancelled"
@@ -35,6 +36,9 @@ class Job:
     profile: str | None = None        # export profile to apply automatically when the transcription finishes
     title: str | None = None          # meeting name for that export
     export: str = ""                  # "" (none requested) | running | done | failed
+    formats: str = DEFAULT_FORMATS    # which readable files to write besides the .json, e.g. "md,srt" ("" = just the json)
+    min_speakers: int | None = None
+    max_speakers: int | None = None
 
     @property
     def elapsed(self) -> float:
@@ -66,8 +70,10 @@ class JobQueue:
     # ---- the list ------------------------------------------------------------------
 
     def add(self, src: Path, out_dir: Path | None, model: str, language: str | None,
-            profile: str | None = None, title: str | None = None) -> Job:
-        job = Job(self._next_id, Path(src), out_dir, model, language, profile=profile, title=title)
+            profile: str | None = None, title: str | None = None, formats: str = DEFAULT_FORMATS,
+            min_speakers: int | None = None, max_speakers: int | None = None) -> Job:
+        job = Job(self._next_id, Path(src), out_dir, model, language, profile=profile, title=title, formats=formats,
+                  min_speakers=min_speakers, max_speakers=max_speakers)
         self._next_id += 1
         self.jobs.append(job)
         self.on_change(job)

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from textual.suggester import Suggester
 
-from .jobqueue import CANCELLED, DONE, FAILED, QUEUED, RUNNING
+from .jobqueue import CANCELLED, DEFAULT_FORMATS, DONE, FAILED, QUEUED, RUNNING
 
 MODELS = ["tiny", "base", "small", "medium", "distil-large-v3", "large-v3"]
 STATUS_STYLE = {QUEUED: "", RUNNING: "bold yellow", DONE: "green", FAILED: "bold red", CANCELLED: "dim"}
@@ -22,13 +22,20 @@ def default_model() -> str:
         return "small"
 
 
-def build_command(src: Path, out_dir: Path | None, model: str, language: str | None) -> list[str]:
-    """The argv that runs one transcription (kept separate so it can be tested)."""
+def build_command(src: Path, out_dir: Path | None, model: str, language: str | None, *, formats: str = DEFAULT_FORMATS,
+                  min_speakers: int | None = None, max_speakers: int | None = None) -> list[str]:
+    """The argv that runs one transcription (kept separate so it can be tested). Defaults add no flags."""
     cmd = [sys.executable, "-u", "-m", "howl.cli", "transcribe", str(src), "--model", model]
     if out_dir:
         cmd += ["--out-dir", str(out_dir)]
     if language:
         cmd += ["--language", language]
+    if formats != DEFAULT_FORMATS:
+        cmd += [f"--formats={formats}"]       # "=" form: an empty value ("just the json") would otherwise swallow the next flag
+    if min_speakers:
+        cmd += ["--min-speakers", str(min_speakers)]
+    if max_speakers:
+        cmd += ["--max-speakers", str(max_speakers)]
     return cmd
 
 
