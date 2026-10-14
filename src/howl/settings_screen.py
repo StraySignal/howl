@@ -17,7 +17,7 @@ from textual.screen import Screen
 from textual.widgets import Button, Footer, Header, RichLog, Select, Static
 
 from .config import COMPUTE_TYPES, DEVICES, ConfigError, effective, save_config
-from .hardware import detect, recommend
+from .hardware import GPU_DEVICES, detect, recommend
 from .uiutil import MODELS
 
 
@@ -76,7 +76,7 @@ class SettingsScreen(Screen):
         self.query_one("#checks").border_title = "Health check (howl doctor)"
         self.rec = recommend(detect())
         self.query_one("#machine", Static).update(Text(
-            f"Recommended for this computer: {self.rec.model} on the {'GPU' if self.rec.device == 'cuda' else 'CPU'} "
+            f"Recommended for this computer: {self.rec.model} on the {'GPU' if self.rec.device in GPU_DEVICES else 'CPU'} "
             f"({self.rec.compute_type}). {self.rec.expect}"))
         self.action_check()
 

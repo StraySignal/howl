@@ -4,7 +4,7 @@ Howl runs entirely on your computer. After the one-time model downloads it needs
 
 ## What you need
 
-- **A computer.** Linux is the tested platform. Windows (including an NVIDIA GPU) and macOS are supported by the installers but **have not been run yet**; expect to help iron out small problems the first time.
+- **A computer.** Linux is the tested platform. Windows (including an NVIDIA GPU) is supported by the installer but **has not been run yet**. macOS has been run on an Apple Silicon Mac (M1 Pro), including the GPU path; expect to help iron out small problems the first time.
 - **Disk space.** About 1.5 GB for the CPU install, or 3–4 GB with the NVIDIA GPU build, plus the models: Whisper (75 MB to 3 GB depending on the model) and about 100 MB of speaker-separation models.
 - **A free Hugging Face account.** The speaker-separation models are "gated": you accept their terms once, with your account. The setup wizard walks you through it.
 - **Access to the code.** The repository is private (`StraySignal/howl` on GitHub). Either the new computer can sign in to GitHub, or you carry a source archive across (see below).

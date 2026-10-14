@@ -18,6 +18,7 @@ from typing import Callable
 
 Runner = Callable[[list[str]], "str | None"]
 
+GPU_DEVICES = ("cuda", "mps")   # devices that count as "the GPU" in messages
 MIN_NVIDIA_DRIVER = 525   # CUDA 12.x wheels need a driver at least this new
 
 
@@ -28,6 +29,7 @@ class Gpu:
     vram_gb: float | None = None
     driver: str | None = None
     compute_cap: float | None = None  # NVIDIA only (e.g. 8.6 for an RTX 3080)
+    cores: int | None = None          # Apple only: GPU core count
 
 
 @dataclass
@@ -40,18 +42,23 @@ class Hardware:
     gpus: list[Gpu] = field(default_factory=list)
 
     @property
+    def apple_gpu(self) -> Gpu | None:
+        return next((g for g in self.gpus if g.vendor == "apple"), None)
+
+    @property
     def nvidia(self) -> Gpu | None:
         return max((g for g in self.gpus if g.vendor == "nvidia"), key=lambda g: g.vram_gb or 0, default=None)
 
 
 @dataclass
 class Recommendation:
-    device: str                       # cuda | cpu
+    device: str                       # cuda | mps | cpu
     compute_type: str                 # float16 | int8_float16 | int8
     model: str                        # Whisper model
     torch_extra: str                  # which torch build to install: cu124 | cpu
     notes: list[str] = field(default_factory=list)
     expect: str = ""
+    backend_extra: str = ""           # extra install group for the Whisper backend ("apple" = MLX), if any
 
 
 # ---- running commands -----------------------------------------------------------------
@@ -112,6 +119,13 @@ def parse_windows_video(text: str) -> list[Gpu]:
     return [Gpu(n.strip(), vendor_of(n)) for n in text.splitlines() if n.strip() and n.strip().lower() != "name"]
 
 
+def parse_apple_gpu(text: str, fallback_name: str = "Apple Silicon GPU") -> Gpu:
+    """The Apple GPU from `system_profiler SPDisplaysDataType` (name and core count; both optional)."""
+    name = re.search(r"Chipset Model:\s*(.+)", text)
+    cores = re.search(r"Total Number of Cores:\s*(\d+)", text)
+    return Gpu(name.group(1).strip() if name else fallback_name, "apple", cores=int(cores.group(1)) if cores else None)
+
+
 def parse_meminfo(text: str) -> float | None:
     m = re.search(r"^MemTotal:\s+(\d+)\s*kB", text, re.M)
     return int(m.group(1)) / 1024 / 1024 if m else None
@@ -165,7 +179,7 @@ def detect(runner: Runner = run, system: str | None = None) -> Hardware:
         mem = runner(["sysctl", "-n", "hw.memsize"])
         ram = int(mem) / 1024 ** 3 if mem and mem.strip().isdigit() else None
         if arch == "arm64":
-            gpus = [Gpu(cpu or "Apple Silicon GPU", "apple")]
+            gpus = [parse_apple_gpu(runner(["system_profiler", "SPDisplaysDataType"]) or "", cpu or "Apple Silicon GPU")]
 
     # nvidia-smi knows the real VRAM / driver / compute capability, and works the same on Linux and Windows
     smi = runner(["nvidia-smi", "--query-gpu=name,memory.total,driver_version,compute_cap", "--format=csv,noheader,nounits"]) \
@@ -214,8 +228,10 @@ def recommend(hw: Hardware) -> Recommendation:
                 notes.append("Several NVIDIA GPUs found; the one with the most memory is used.")
             return Recommendation("cuda", ctype, model, "cu124", notes,
                                   "Typically several times faster than real time on a GPU like this (not measured on this machine).")
+    elif hw.os == "macos" and hw.arch == "arm64" and hw.apple_gpu:
+        return _recommend_apple(hw, notes)
     elif hw.os == "macos":
-        notes.append("macOS: faster-whisper has no Apple GPU backend, so transcription runs on the CPU.")
+        notes.append("macOS without Apple Silicon: faster-whisper has no GPU backend here, so transcription runs on the CPU.")
     elif any(g.vendor == "amd" for g in hw.gpus):
         notes.append("An AMD GPU was found. PyTorch's GPU builds for AMD aren't supported by this setup, so the CPU is used.")
 
@@ -232,12 +248,32 @@ def recommend(hw: Hardware) -> Recommendation:
                           "Roughly real time or slower (an 18-minute recording took about 21 minutes on a 12-thread laptop CPU).")
 
 
+def _recommend_apple(hw: Hardware, notes: list[str]) -> Recommendation:
+    """Apple Silicon: MLX runs Whisper on the GPU (unified memory, so RAM decides the model) and PyTorch's Metal
+    (mps) backend runs the speaker-detection models. Both come from the plain CPU torch wheel plus the `apple` extra."""
+    gpu = hw.apple_gpu
+    ram = hw.ram_gb
+    if ram is None or ram >= 16:
+        model = "large-v3-turbo"
+    elif ram >= 8:
+        model = "small"
+    else:
+        model = "base"
+    cores = f", {gpu.cores} GPU cores" if gpu.cores else ""
+    notes.append(f"Using the Apple GPU ({gpu.name}{cores}) through MLX (Whisper) and Metal (speaker detection).")
+    if ram is not None:
+        notes.append(f"Unified memory is {ram:.0f} GB; '{model}' is the most accurate model that fits comfortably.")
+    return Recommendation("mps", "float16", model, "cpu", notes,
+                          "Typically several times faster than real time (not measured on this machine).", backend_extra="apple")
+
+
 def describe(hw: Hardware) -> list[str]:
     lines = [f"OS: {hw.os} ({hw.arch})", f"CPU: {hw.cpu} ({hw.cores} threads)",
              f"RAM: {hw.ram_gb:.0f} GB" if hw.ram_gb else "RAM: unknown"]
     for g in hw.gpus:
         extra = [f"{g.vram_gb:.0f} GB" if g.vram_gb else "", f"driver {g.driver}" if g.driver else "",
-                 f"compute {g.compute_cap}" if g.compute_cap else ""]
+                 f"compute {g.compute_cap}" if g.compute_cap else "",
+                 f"{g.cores} cores" if g.cores else ""]
         lines.append(f"GPU: {g.name}" + (f" ({', '.join(e for e in extra if e)})" if any(extra) else ""))
     if not hw.gpus:
         lines.append("GPU: none detected")

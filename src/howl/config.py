@@ -1,10 +1,10 @@
 """User defaults for how transcription runs, in ~/.config/howl/config.toml.
 
     model = "large-v3"       # Whisper model
-    device = "auto"          # auto | cpu | cuda
+    device = "auto"          # auto | cpu | cuda | mps
     compute_type = "auto"    # auto | int8 | int8_float16 | float16 | float32
 
-"auto" for the device uses the GPU when this install can see one, else the CPU; "auto" for the compute type
+"auto" for the device uses the GPU (NVIDIA CUDA, or the Apple GPU via MLX/Metal) when this install can see one, else the CPU; "auto" for the compute type
 picks float16 on a GPU and int8 on the CPU. Command-line flags override the file.
 """
 from __future__ import annotations
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import tomlkit
 
-DEVICES = ("auto", "cpu", "cuda")
+DEVICES = ("auto", "cpu", "cuda", "mps")
 COMPUTE_TYPES = ("auto", "int8", "int8_float16", "float16", "float32")
 DEFAULTS = {"model": "small", "device": "auto", "compute_type": "auto"}
 

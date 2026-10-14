@@ -22,13 +22,13 @@ from typing import Callable
 from . import doctor
 from .config import ConfigError, config_path, effective, load_config, save_config
 from .export import note_path_for
-from .hardware import Hardware, Recommendation, describe, detect, recommend
+from .hardware import GPU_DEVICES, Hardware, Recommendation, describe, detect, recommend
 from .library import SpeakerLibrary
 from .profiles import ProfileError, build_profile, defaults, load_profiles, raw_profile, save_profile
 
-MODELS = ["tiny", "base", "small", "medium", "distil-large-v3", "large-v3"]
+MODELS = ["tiny", "base", "small", "medium", "distil-large-v3", "large-v3-turbo", "large-v3"]
 MODEL_SIZES = {"tiny": "75 MB", "base": "145 MB", "small": "465 MB", "medium": "1.5 GB", "distil-large-v3": "1.5 GB",
-               "large-v3": "3 GB"}
+               "large-v3-turbo": "1.6 GB", "large-v3": "3 GB"}
 OK, WARN, SKIP, FAIL = "ok", "warn", "skipped", "failed"
 
 
@@ -203,7 +203,7 @@ class Wizard:
         say("\nRecommended setup:")
         for n in rec.notes:
             say(f"  - {n}")
-        say(f"  -> {rec.model} on the {'GPU' if rec.device == 'cuda' else 'CPU'} ({rec.compute_type}). {rec.expect}")
+        say(f"  -> {rec.model} on the {'GPU' if rec.device in GPU_DEVICES else 'CPU'} ({rec.compute_type}). {rec.expect}")
         self.choice = Choice(rec.model, "auto", rec.compute_type)
         if not self.io.confirm(f"Use the recommended Whisper model '{rec.model}' ({MODEL_SIZES.get(rec.model, '?')} download)?", True):
             for _ in range(3):
@@ -212,7 +212,7 @@ class Wizard:
                     self.choice.model = model
                     break
                 say(f"  '{model}' isn't one of the options.")
-        mismatch = [c for c in doctor.check_torch(rec) if c.status == doctor.WARN]
+        mismatch = [c for c in doctor.check_torch(rec) + doctor.check_mlx(rec) if c.status == doctor.WARN]
         if mismatch:
             c = mismatch[0]
             say(f"\n[!] {c.name}: {c.detail}")
@@ -224,7 +224,7 @@ class Wizard:
                 self.summary()
                 return False
         else:
-            self.record("hardware", OK, f"{rec.model} on the {'GPU' if rec.device == 'cuda' else 'CPU'}")
+            self.record("hardware", OK, f"{rec.model} on the {'GPU' if rec.device in GPU_DEVICES else 'CPU'}")
         return True
 
     # ---- 2. ffmpeg / ffplay ----------------------------------------------------------
@@ -412,15 +412,15 @@ class Wizard:
             self.record("self-test", FAIL, "the pipeline didn't complete (details above)")
             return
         used = r.get("device")
-        want_gpu = self.rec is not None and self.rec.device == "cuda"
-        say(f"  completed in {r['seconds']:.0f}s on the {'GPU' if used == 'cuda' else 'CPU'} "
+        want_gpu = self.rec is not None and self.rec.device in GPU_DEVICES
+        say(f"  completed in {r['seconds']:.0f}s on the {'GPU' if used in GPU_DEVICES else 'CPU'} "
             f"(model {r.get('model')}, {r.get('compute_type')}).")
-        if want_gpu and (used != "cuda" or r.get("fell_back")):
+        if want_gpu and (used != self.rec.device or r.get("fell_back")):
             say("  [!] This machine has a GPU Howl could use, but the run did not use it:")
             say("  " + (r.get("log") or "")[-500:].replace("\n", "\n  "))
             self.record("self-test", WARN, "ran, but not on the GPU; see `howl doctor` and the log above")
             return
-        self.record("self-test", OK, f"{r['seconds']:.0f}s on the {'GPU' if used == 'cuda' else 'CPU'}")
+        self.record("self-test", OK, f"{r['seconds']:.0f}s on the {'GPU' if used in GPU_DEVICES else 'CPU'}")
 
 
 def _profiles_loadable() -> bool:

@@ -6,7 +6,7 @@
 #   bash scripts/install.sh --dry-run            show what it would do and change nothing
 #
 # It installs ffmpeg and uv if they're missing (asking first), picks the right PyTorch build for the
-# hardware (NVIDIA GPU -> cu124, otherwise cpu), installs Howl with uv, then runs `howl setup`.
+# hardware (NVIDIA GPU -> cu124, Apple Silicon -> cpu + MLX, otherwise cpu), installs Howl with uv, then runs `howl setup`.
 set -euo pipefail
 
 SOURCE="${HOWL_SOURCE:-git+ssh://git@github.com/StraySignal/howl}"
@@ -91,7 +91,10 @@ if [ -z "$TORCH" ]; then
     elif [ -n "${GPU:-}" ]; then
       WHY="found $GPU, but its driver (${DRIVER:-unknown}) is older than $MIN_NVIDIA_DRIVER; update the driver to use the GPU"
     fi
-  elif [ "$OS" = Darwin ]; then WHY="macOS has no GPU build of PyTorch for this"; fi
+  elif [ "$OS" = Darwin ]; then
+    if [ "$(uname -m)" = arm64 ]; then TORCH="cpu,apple"; WHY="Apple Silicon: the GPU is used through MLX (Whisper) and Metal (speaker detection)"
+    else WHY="Intel Mac: no GPU path"; fi
+  fi
   say "PyTorch build: $TORCH ($WHY)"
 else
   say "PyTorch build: $TORCH (chosen on the command line)"

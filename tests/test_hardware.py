@@ -1,7 +1,7 @@
 """Hardware detection parsers and the recommendation rules, against real command output formats."""
 import pytest
 
-from howl.hardware import (Gpu, Hardware, detect, describe, parse_cpuinfo, parse_lspci, parse_meminfo,
+from howl.hardware import (Gpu, Hardware, detect, describe, parse_apple_gpu, parse_cpuinfo, parse_lspci, parse_meminfo,
                            parse_nvidia_smi, parse_windows_video, recommend, vendor_of)
 
 SMI_3080 = "NVIDIA GeForce RTX 3080, 10240, 551.86, 8.6\n"
@@ -122,11 +122,53 @@ def test_old_driver_or_ancient_gpu_falls_back_to_cpu_with_an_explanation():
     assert r.device == "cpu" and "too old" in r.notes[0]
 
 
-def test_amd_gpu_and_mac_use_the_cpu_and_explain():
+SYSTEM_PROFILER = """Graphics/Displays:
+
+    Apple M1 Pro:
+
+      Chipset Model: Apple M1 Pro
+      Type: GPU
+      Bus: Built-In
+      Total Number of Cores: 14
+      Vendor: Apple (0x106b)
+      Metal Support: Metal 4
+"""
+
+
+def test_apple_gpu_parsing():
+    g = parse_apple_gpu(SYSTEM_PROFILER)
+    assert (g.name, g.vendor, g.cores) == ("Apple M1 Pro", "apple", 14)
+    g = parse_apple_gpu("", "Apple M9")                                       # system_profiler missing or empty
+    assert (g.name, g.cores) == ("Apple M9", None)
+
+
+def test_detect_on_apple_silicon_reads_gpu_cores(monkeypatch):
+    monkeypatch.setattr("platform.machine", lambda: "arm64")
+
+    def runner(cmd):
+        return {"sysctl -n machdep.cpu.brand_string": "Apple M1 Pro\n", "sysctl -n hw.memsize": str(16 * 1024 ** 3),
+                "system_profiler SPDisplaysDataType": SYSTEM_PROFILER}.get(" ".join(cmd))
+    h = detect(runner, system="Darwin")
+    assert (h.os, h.arch, round(h.ram_gb)) == ("macos", "arm64", 16)
+    assert [(g.vendor, g.name, g.cores) for g in h.gpus] == [("apple", "Apple M1 Pro", 14)]
+    assert any("14 cores" in line for line in describe(h))
+
+
+def test_amd_gpu_uses_the_cpu_and_explains():
     r = recommend(hw(gpus=[Gpu("Radeon RX 6800", "amd")], os="windows"))
     assert r.device == "cpu" and any("AMD" in n for n in r.notes)
-    r = recommend(hw(gpus=[Gpu("Apple M2", "apple")], os="macos", arch="arm64"))
-    assert r.device == "cpu" and any("macOS" in n for n in r.notes)
+
+
+@pytest.mark.parametrize("ram, model", [(32.0, "large-v3-turbo"), (16.0, "large-v3-turbo"), (8.0, "small"), (4.0, "base"), (None, "large-v3-turbo")])
+def test_apple_silicon_uses_the_gpu_and_picks_a_model_by_memory(ram, model):
+    r = recommend(hw(ram=ram, gpus=[Gpu("Apple M2", "apple", cores=10)], os="macos", arch="arm64"))
+    assert (r.device, r.model, r.torch_extra, r.backend_extra) == ("mps", model, "cpu", "apple")
+    assert any("Apple GPU" in n and "10 GPU cores" in n for n in r.notes)
+
+
+def test_intel_mac_has_no_gpu_path():
+    r = recommend(hw(gpus=[], os="macos", arch="x86_64"))
+    assert r.device == "cpu" and r.backend_extra == "" and any("Apple Silicon" in n for n in r.notes)
 
 
 def test_nvidia_on_macos_is_ignored_and_multiple_gpus_pick_the_biggest():

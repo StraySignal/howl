@@ -8,7 +8,7 @@ from textual.suggester import Suggester
 
 from .jobqueue import CANCELLED, DEFAULT_FORMATS, DONE, FAILED, QUEUED, RUNNING
 
-MODELS = ["tiny", "base", "small", "medium", "distil-large-v3", "large-v3"]
+MODELS = ["tiny", "base", "small", "medium", "distil-large-v3", "large-v3-turbo", "large-v3"]
 STATUS_STYLE = {QUEUED: "", RUNNING: "bold yellow", DONE: "green", FAILED: "bold red", CANCELLED: "dim"}
 EXPORT_STYLE = {"": "dim", "running": "bold yellow", "done": "green", "failed": "bold red"}
 

@@ -20,4 +20,4 @@ Howl transcribes recordings on your own computer, works out who said what, learn
 
 **Working on Howl itself?** See [agents/AGENTS.md](agents/AGENTS.md).
 
-**A note on what has been tested.** Howl has been run end to end on Linux with a CPU. The GPU (NVIDIA), Windows and macOS paths are written and unit-tested against real command output, but have not been run on those systems yet. Those spots are marked in these docs.
+**A note on what has been tested.** Howl has been run end to end on Linux with a CPU. The NVIDIA GPU and Windows paths are written and unit-tested against real command output, but have not been run on those systems yet. macOS (Apple Silicon, GPU) has been run on one M1 Pro Mac. Those spots are marked in these docs.
