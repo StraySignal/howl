@@ -14,8 +14,9 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Grid, Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
-from textual.widgets import Button, Checkbox, Footer, Header, Input, Label, Select, Static
+from textual.widgets import Button, Checkbox, Header, Input, Label, Select, Static
 
+from .footer import WrapFooter
 from .export import ExportError, note_path_for
 from .browser import BrowserScreen
 from .modals import ChoiceModal
@@ -118,7 +119,7 @@ class ProfileEditor(Screen):
             if self.original:
                 yield Button("Delete", variant="error", id="delete")
             yield Button("Cancel", id="cancel")
-        yield Footer()
+        yield WrapFooter()
 
     def on_mount(self) -> None:
         self.sub_title = f"edit profile: {self.original}" if self.original else "new profile"

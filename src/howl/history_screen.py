@@ -11,8 +11,9 @@ from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.screen import Screen
-from textual.widgets import DataTable, Footer, Header, Input, Static
+from textual.widgets import DataTable, Header, Input, Static
 
+from .footer import WrapFooter
 from . import history
 from .browser import BrowserScreen
 from .export_screen import ExportScreen
@@ -65,7 +66,7 @@ class HistoryScreen(Screen):
         yield Input(placeholder="filter: type part of a name, folder or note (press / to jump here)", id="filter")
         yield DataTable(id="entries", cursor_type="row", zebra_stripes=True)
         yield Static("", id="hint")
-        yield Footer()
+        yield WrapFooter()
 
     def on_mount(self) -> None:
         self.sub_title = "past transcripts"

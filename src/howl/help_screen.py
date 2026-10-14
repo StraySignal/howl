@@ -5,7 +5,9 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import VerticalScroll
 from textual.screen import Screen
-from textual.widgets import Footer, Header, Markdown
+from textual.widgets import Header, Markdown
+
+from .footer import WrapFooter
 
 HELP = """\
 # Howl: keys and where to look
@@ -68,7 +70,7 @@ class HelpScreen(Screen):
         yield Header()
         with VerticalScroll():
             yield Markdown(HELP)
-        yield Footer()
+        yield WrapFooter()
 
     def on_mount(self) -> None:
         self.sub_title = "help"

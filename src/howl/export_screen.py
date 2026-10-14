@@ -16,8 +16,9 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
 from textual.suggester import SuggestFromList
-from textual.widgets import Button, Checkbox, Footer, Header, Input, Select, Static
+from textual.widgets import Button, Checkbox, Header, Input, Select, Static
 
+from .footer import WrapFooter
 from .export import ExportError, ExportPlan, available_headings, execute, known_titles, plan_export, recording_time
 from .profile_editor import ProfileEditor
 from .profiles import ProfileError, init_example, load_profiles, profiles_path
@@ -70,7 +71,7 @@ class ExportScreen(Screen):
                 if not self.profile_error and not has_content:
                     yield Button("Create example profile", variant="primary", id="init")
                 yield Button("Back", id="cancel")
-            yield Footer()
+            yield WrapFooter()
             return
         names = list(self.profiles)
         with Horizontal(id="row1"):
@@ -93,7 +94,7 @@ class ExportScreen(Screen):
             yield Button("Edit profile", id="edit")
             yield Button("New profile", id="new")
             yield Button("Cancel", id="cancel")
-        yield Footer()
+        yield WrapFooter()
 
     def on_mount(self) -> None:
         self.sub_title = "export transcript"

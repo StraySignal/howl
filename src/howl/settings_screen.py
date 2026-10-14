@@ -14,8 +14,9 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.screen import Screen
-from textual.widgets import Button, Footer, Header, RichLog, Select, Static
+from textual.widgets import Button, Header, RichLog, Select, Static
 
+from .footer import WrapFooter
 from .config import COMPUTE_TYPES, DEVICES, ConfigError, effective, save_config
 from .hardware import GPU_DEVICES, detect, recommend
 from .uiutil import MODELS
@@ -67,7 +68,7 @@ class SettingsScreen(Screen):
                 yield Button("Check online", id="online")
             yield Static("", id="saved")
             yield RichLog(id="checks", wrap=True, markup=False, highlight=False)
-        yield Footer()
+        yield WrapFooter()
 
     def on_mount(self) -> None:
         self.sub_title = "settings & health check"

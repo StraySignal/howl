@@ -15,8 +15,9 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.css.query import NoMatches
 from textual.screen import Screen
-from textual.widgets import Button, DataTable, Footer, Header, Input, Label, RichLog, Select
+from textual.widgets import Button, DataTable, Header, Input, Label, RichLog, Select
 
+from .footer import WrapFooter
 from .batch import BatchItem, BatchScreen
 from .browser import BrowserScreen
 from .jobqueue import DONE, FAILED, MEDIA_EXTENSIONS, QUEUED, RUNNING, Job, media_files
@@ -73,7 +74,7 @@ class QueueScreen(Screen):
             yield Button("View result", variant="primary", id="view", disabled=True)
             yield Button("Remove", id="remove", disabled=True)
             yield Button("Open result…", id="open-result", tooltip="Open a finished transcript (.json)")
-        yield Footer()
+        yield WrapFooter()
 
     def on_mount(self) -> None:
         for wid, title in (("input", "File or folder"), ("output", "Output folder"), ("model", "Whisper model"),

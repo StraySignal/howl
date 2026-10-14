@@ -9,9 +9,10 @@ from textual import events, on
 from textual.app import ComposeResult
 from textual.containers import Vertical
 from textual.screen import Screen
-from textual.widgets import Footer, OptionList, Static
+from textual.widgets import OptionList, Static
 from textual.widgets.option_list import Option
 
+from .footer import WrapFooter
 from .browser import BrowserScreen
 from .jobqueue import DONE, FAILED, QUEUED, RUNNING
 from .logo import render_logo
@@ -66,7 +67,7 @@ class MenuScreen(Screen):
             yield Static(render_logo(), id="logo")
             yield OptionList(id="menu")
             yield Static("", id="hint")
-        yield Footer()
+        yield WrapFooter()
 
     def on_mount(self) -> None:
         self.app.listeners.append(self)
