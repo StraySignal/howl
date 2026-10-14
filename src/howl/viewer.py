@@ -12,9 +12,10 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal
 from textual.screen import Screen
-from textual.widgets import DataTable, Footer, Header, OptionList
+from textual.widgets import DataTable, Header, OptionList
 from textual.widgets.option_list import Option
 
+from .footer import WrapFooter
 from .browser import BrowserScreen
 from .formats import _ts
 from .jobqueue import MEDIA_EXTENSIONS
@@ -68,7 +69,7 @@ class ResultScreen(Screen):
         with Horizontal():
             yield DataTable(id="speakers", cursor_type="row", zebra_stripes=True)
             yield OptionList(id="sections")
-        yield Footer()
+        yield WrapFooter()
 
     def on_mount(self) -> None:
         table = self.query_one("#speakers", DataTable)

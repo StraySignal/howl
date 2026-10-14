@@ -7,8 +7,9 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.css.query import NoMatches
 from textual.screen import Screen
-from textual.widgets import Button, Footer, Header, RichLog, Static
+from textual.widgets import Button, Header, RichLog, Static
 
+from .footer import WrapFooter
 from .jobqueue import CANCELLED, DONE, FAILED, QUEUED, RUNNING, Job
 from .uiutil import fmt_elapsed
 
@@ -38,7 +39,7 @@ class ProgressScreen(Screen):
                 yield Button("Cancel", variant="error", id="cancel")
                 yield Button("Open transcript", variant="primary", id="open", disabled=True)
                 yield Button("Back to menu", id="back")
-        yield Footer()
+        yield WrapFooter()
 
     def on_mount(self) -> None:
         self.query_one("#log").border_title = "Log"

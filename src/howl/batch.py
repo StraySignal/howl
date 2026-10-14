@@ -20,8 +20,9 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal
 from textual.screen import Screen
-from textual.widgets import Button, DataTable, Footer, Header, Static
+from textual.widgets import Button, DataTable, Header, Static
 
+from .footer import WrapFooter
 from .browser import BrowserScreen
 from .export import default_title
 from .modals import ChoiceModal, InputModal
@@ -86,7 +87,7 @@ class BatchScreen(Screen):
         with Horizontal(id="buttons"):
             yield Button("Add to queue", variant="primary", id="add")
             yield Button("Cancel", id="cancel")
-        yield Footer()
+        yield WrapFooter()
 
     def on_mount(self) -> None:
         self.sub_title = "choose output and profile for each recording"

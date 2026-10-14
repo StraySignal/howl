@@ -8,8 +8,9 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, VerticalScroll
 from textual.screen import Screen
-from textual.widgets import Button, Checkbox, Footer, Header, Input, Label, Select
+from textual.widgets import Button, Checkbox, Header, Input, Label, Select
 
+from .footer import WrapFooter
 from .browser import BrowserScreen
 from .export import default_title
 from .jobqueue import MEDIA_EXTENSIONS
@@ -67,7 +68,7 @@ class TranscribeScreen(Screen):
         with Horizontal(id="buttons"):
             yield Button("Start", variant="primary", id="start")
             yield Button("Back", id="cancel")
-        yield Footer()
+        yield WrapFooter()
 
     def on_mount(self) -> None:
         self.sub_title = "transcribe a recording"

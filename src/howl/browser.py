@@ -19,8 +19,10 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.message import Message
 from textual.screen import ModalScreen
-from textual.widgets import Footer, OptionList, Static
+from textual.widgets import OptionList, Static
 from textual.widgets.option_list import Option
+
+from .footer import WrapFooter
 
 
 @dataclass(frozen=True)
@@ -128,7 +130,7 @@ class BrowserScreen(ModalScreen):
                 yield Pane(id="mid")
                 yield Column(id="right")
             yield Static("", id="hint")
-        yield Footer()
+        yield WrapFooter()
 
     def on_mount(self) -> None:
         self.query_one("#mid", OptionList).focus()

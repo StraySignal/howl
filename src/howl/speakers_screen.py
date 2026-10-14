@@ -7,8 +7,9 @@ from pathlib import Path
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.screen import Screen
-from textual.widgets import DataTable, Footer, Header, Static
+from textual.widgets import DataTable, Header, Static
 
+from .footer import WrapFooter
 from .browser import BrowserScreen
 from .library import SpeakerLibrary
 from .modals import ChoiceModal, InputModal
@@ -34,7 +35,7 @@ class SpeakersScreen(Screen):
         yield Header()
         yield DataTable(id="people", cursor_type="row", zebra_stripes=True)
         yield Static("", id="hint")
-        yield Footer()
+        yield WrapFooter()
 
     def on_mount(self) -> None:
         self.sub_title = "speaker library"

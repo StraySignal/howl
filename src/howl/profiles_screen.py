@@ -6,8 +6,9 @@ from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.screen import Screen
-from textual.widgets import DataTable, Footer, Header, Static
+from textual.widgets import DataTable, Header, Static
 
+from .footer import WrapFooter
 from .modals import ChoiceModal
 from .paths import tilde
 from .profile_editor import ProfileEditor
@@ -33,7 +34,7 @@ class ProfilesScreen(Screen):
         yield DataTable(id="profiles", cursor_type="row", zebra_stripes=True)
         yield Static("", id="error")
         yield Static("", id="hint")
-        yield Footer()
+        yield WrapFooter()
 
     def on_mount(self) -> None:
         self.sub_title = "export profiles"
