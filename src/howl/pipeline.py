@@ -9,6 +9,8 @@ from typing import Callable
 
 import numpy as np
 
+from . import speech
+from .models import WHISPER_FALLBACK, is_parakeet, mlx_repo, parakeet_repo
 from .transcript import make_section, split_words
 
 # Metal (mps) lacks a few operators pyannote's models use; let PyTorch run those on the CPU instead of erroring.
@@ -75,24 +77,6 @@ def _free_gpu() -> None:
         torch.mps.empty_cache()
 
 
-# Whisper model name -> the MLX conversion on Hugging Face (a name with a "/" is used as given)
-MLX_REPOS = {
-    "tiny": "mlx-community/whisper-tiny-mlx",
-    "base": "mlx-community/whisper-base-mlx",
-    "small": "mlx-community/whisper-small-mlx",
-    "medium": "mlx-community/whisper-medium-mlx",
-    "large-v3": "mlx-community/whisper-large-v3-mlx",
-    "large-v3-turbo": "mlx-community/whisper-large-v3-turbo",
-    "turbo": "mlx-community/whisper-large-v3-turbo",
-    "distil-large-v3": "mlx-community/distil-whisper-large-v3",
-}
-
-
-def mlx_repo(model_name: str) -> str | None:
-    """The MLX model for a Whisper model name, or None if there isn't one (the CPU path handles it)."""
-    return model_name if "/" in model_name else MLX_REPOS.get(model_name)
-
-
 def _whisper_once(wav: Path, model_name: str, language: str | None, progress: Progress, device: str, compute_type: str):
     import soundfile
     from faster_whisper import WhisperModel
@@ -115,7 +99,7 @@ def _whisper_once(wav: Path, model_name: str, language: str | None, progress: Pr
 
 
 def _mlx_once(wav: Path, model_name: str, language: str | None, progress: Progress):
-    """Whisper on the Apple GPU through MLX (Apple's array framework for Apple Silicon)."""
+    """Whisper on the Apple GPU through MLX (Apple's array framework for Apple Silicon), chunk by chunk."""
     import mlx_whisper
     import soundfile
 
@@ -124,15 +108,52 @@ def _mlx_once(wav: Path, model_name: str, language: str | None, progress: Progre
         raise ValueError(f"no MLX version of the '{model_name}' model")
     progress(f"loading whisper model '{model_name}' on the Apple GPU (MLX)")
     audio, _ = soundfile.read(str(wav), dtype="float32")
-    progress(f"transcribing ({len(audio) / 16000:.0f}s of audio)")
-    # hallucination_silence_threshold stands in for the VAD filter faster-whisper uses: it drops text invented over silence
-    result = mlx_whisper.transcribe(audio, path_or_hf_repo=repo, language=language, word_timestamps=True,
-                                    hallucination_silence_threshold=2.0, verbose=None)
-    words = [{"start": float(w["start"]), "end": float(w["end"]), "word": w["word"]}
-             for seg in result["segments"] for w in seg.get("words") or []]
-    progress(f"  transcribed to {words[-1]['end']:.0f}s" if words else "  no speech found")
+
+    def run(samples: np.ndarray, lang: str | None):
+        result = mlx_whisper.transcribe(samples, path_or_hf_repo=repo, language=lang, word_timestamps=True, verbose=None)
+        words = [{"start": float(w["start"]), "end": float(w["end"]), "word": w["word"]}
+                 for seg in result["segments"] for w in seg.get("words") or []]
+        return words, result["language"]
+
+    words, lang = speech.transcribe_chunks(audio, run, progress, language)
     gc.collect()
-    return words, result["language"]
+    return words, lang
+
+
+def words_from_tokens(tokens) -> list[dict]:
+    """Word list from Parakeet's sub-word tokens: a token that starts with a space begins a new word."""
+    words: list[dict] = []
+    for t in tokens:
+        if words and not t.text.startswith(" "):
+            words[-1]["word"] += t.text
+            words[-1]["end"] = max(words[-1]["end"], float(t.end))
+        else:
+            words.append({"start": float(t.start), "end": max(float(t.start), float(t.end)),
+                          "word": t.text if t.text.startswith(" ") else " " + t.text})
+    return words
+
+
+def _parakeet_once(wav: Path, model_name: str, language: str | None, progress: Progress):
+    """NVIDIA Parakeet on the Apple GPU through MLX, chunk by chunk (it reads files, so each chunk goes to a temp wav)."""
+    import tempfile
+
+    import soundfile
+    from parakeet_mlx import from_pretrained
+
+    progress(f"loading '{model_name}' on the Apple GPU (MLX)")
+    model = from_pretrained(parakeet_repo(model_name))
+    audio, _ = soundfile.read(str(wav), dtype="float32")
+    with tempfile.TemporaryDirectory(prefix="howl-parakeet-") as tmp:
+        chunk_path = Path(tmp) / "chunk.wav"
+
+        def run(samples: np.ndarray, lang: str | None):
+            soundfile.write(str(chunk_path), samples, speech.SAMPLE_RATE)
+            return words_from_tokens(model.transcribe(chunk_path).tokens), lang or language or "en"
+
+        words, lang = speech.transcribe_chunks(audio, run, progress, language)
+    del model
+    gc.collect()
+    return words, lang or "en"
 
 
 def transcribe_words(wav: Path, model_name: str, language: str | None, progress: Progress,
@@ -143,19 +164,54 @@ def transcribe_words(wav: Path, model_name: str, language: str | None, progress:
     (CTranslate2); on an Apple GPU it is MLX. If the GPU path fails for any reason (missing libraries, out of memory,
     mlx-whisper not installed), it is reported and the whole transcription reruns on the CPU.
     """
+    parakeet = is_parakeet(model_name)
+    if parakeet and device != "mps":
+        raise SystemExit(f"'{model_name}' runs on the Apple GPU only, for now. Pick a Whisper model "
+                         f"(howl config set model large-v3-turbo) or run on a Mac with Apple Silicon.")
     try:
+        if parakeet:
+            return _parakeet_once(wav, model_name, language, progress)
         if device == "mps":
             return _mlx_once(wav, model_name, language, progress)
         return _whisper_once(wav, model_name, language, progress, device, compute_type)
     except Exception as e:  # noqa: BLE001  (GPU failures surface as RuntimeError, ValueError, OSError or ImportError)
         if device not in ("cuda", "mps"):
             raise
-        progress(f"GPU transcription failed ({type(e).__name__}: {str(e)[:150]}); retrying on the CPU")
+        fallback = WHISPER_FALLBACK if parakeet else model_name
+        progress(f"GPU transcription failed ({type(e).__name__}: {str(e)[:150]}); retrying on the CPU"
+                 + (f" with Whisper '{fallback}'" if parakeet else ""))
         gc.collect()
         _free_gpu()
-        return _whisper_once(wav, model_name, language, progress, "cpu", "int8")
+        return _whisper_once(wav, fallback, language, progress, "cpu", "int8")
     finally:
         _free_gpu()
+
+
+class DiarizationProgress:
+    """pyannote's `hook`: turns its per-step (completed, total) calls into a progress line every 10 per cent.
+
+    Its steps run in order (segmentation, speaker counting, embeddings, the final clustering); the two slow ones report
+    counts, the others call once when they are done.
+    """
+    LABELS = {"segmentation": "finding speech", "embeddings": "fingerprinting voices",
+              "speaker_counting": "counting speakers", "discrete_diarization": "assigning turns"}
+
+    def __init__(self, progress: Progress):
+        self.progress = progress
+        self._step: str | None = None
+        self._last = -1
+
+    def __call__(self, step_name, step_artifact=None, file=None, total=None, completed=None):
+        label = self.LABELS.get(step_name, step_name)
+        if step_name != self._step:
+            self._step, self._last = step_name, -1
+        if not total or completed is None:        # a step that reports once, when it finishes
+            self.progress(f"  diarizing: {label} done")
+            return
+        pct = int(100 * completed / total)
+        if pct // 10 > self._last // 10 or (completed >= total and self._last < 100):
+            self._last = 100 if completed >= total else pct
+            self.progress(f"  diarizing: {label} {self._last}%")
 
 
 def diarize(wav: Path, min_speakers: int | None, max_speakers: int | None, progress: Progress, device: str = "cpu"):
@@ -180,7 +236,8 @@ def diarize(wav: Path, min_speakers: int | None, max_speakers: int | None, progr
         pipeline.to(torch.device(where))   # also moves it back to the CPU after a failed GPU run
         progress("diarizing" + (f" (on the {'Apple ' if where == 'mps' else ''}GPU)" if where != "cpu"
                                 else " (this is the slow part on CPU)"))
-        return pipeline(str(wav), return_embeddings=True, min_speakers=min_speakers, max_speakers=max_speakers)
+        return pipeline(str(wav), return_embeddings=True, min_speakers=min_speakers, max_speakers=max_speakers,
+                        hook=DiarizationProgress(progress))
 
     try:
         result = run_on(device)

@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 from urllib.request import url2pathname
 
 from .config import ConfigError, effective
+from .models import model_repo
 from .hardware import Hardware, Recommendation, describe, detect, recommend
 
 OK, WARN, FAIL, INFO = "ok", "warn", "fail", "info"
@@ -70,8 +71,8 @@ def reinstall_command(extra: str) -> str:
     return f'uv tool install --force "howl[{extra}] @ git+{where}"'
 
 
-def whisper_repo(model: str) -> str:
-    return {"distil-large-v3": "Systran/faster-distil-whisper-large-v3"}.get(model, f"Systran/faster-whisper-{model}")
+def whisper_repo(model: str, device: str = "cpu") -> str:
+    return model_repo(model, device)
 
 
 def check_ffmpeg(os_name: str) -> list[Check]:
@@ -177,11 +178,12 @@ def check_huggingface(api=None, cached=None) -> list[Check]:
     return out
 
 
-def check_whisper_cached(model: str, cached=None) -> Check:
+def check_whisper_cached(model: str, cached=None, device: str = "cpu") -> Check:
     from huggingface_hub import try_to_load_from_cache
-    repo = whisper_repo(model)
+    repo = whisper_repo(model, device)
     cached = cached or (lambda r: isinstance(try_to_load_from_cache(r, "config.json"), str))
-    return Check(f"Whisper model '{model}'", OK if cached(repo) else INFO,
+    label = "Speech model" if "parakeet" in model else "Whisper model"
+    return Check(f"{label} '{model}'", OK if cached(repo) else INFO,
                  "downloaded" if cached(repo) else "not downloaded yet (fetched on first use)")
 
 
@@ -192,7 +194,8 @@ def run_checks(hw: Hardware | None = None, offline: bool = False) -> tuple[Hardw
     if not offline:
         checks += check_huggingface()
     try:
-        checks.append(check_whisper_cached(rec.model if effective()["model"] == "small" else effective()["model"]))
+        cfg_model = effective()["model"]
+        checks.append(check_whisper_cached(rec.model if cfg_model == "small" else cfg_model, device=rec.device))
     except (ConfigError, ImportError):
         pass
     return hw, rec, checks

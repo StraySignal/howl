@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from textual.app import App
+from textual.binding import Binding
 
 from . import history
 from .jobqueue import DEFAULT_FORMATS, DONE, QUEUED, RUNNING, Job, JobQueue
@@ -22,7 +23,8 @@ from .viewer import open_result
 
 class HowlApp(App):
     TITLE = "howl"
-    BINDINGS = [("ctrl+q", "quit", "Quit")]
+    BINDINGS = [Binding("ctrl+q", "quit", "Quit", show=False)]   # still works, but the footer doesn't advertise it
+    ENABLE_COMMAND_PALETTE = False                                # Textual's Ctrl+P palette: no use here, and it clashes with the UI
 
     def __init__(self, input_path: str | None = None, media: str | None = None, start: str | None = None):
         """input_path: a result .json opens in the viewer; any other path pre-fills the queue screen.
