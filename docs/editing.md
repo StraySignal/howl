@@ -27,6 +27,8 @@ Everything you do is **saved immediately** to the `.json`, and the `.md`/`.srt` 
 | **j** | Join the line with the next one (same speaker only) |
 | **J** | Join the speaker's whole run of consecutive lines |
 | **u** | Split a joined line back into sentences |
+| **d** | Delete the highlighted line |
+| **D** | Delete the speaker's whole run of consecutive lines around it |
 | **T** | Tidy the whole transcript (join runs of the same speaker into blocks) |
 | **Ctrl+Z** / **Ctrl+Y** | Undo / redo |
 | **f** | Show only the highlighted speaker's lines |
@@ -51,6 +53,7 @@ This is the fix for the common boundary glitch where the first word of someone's
 - **J** joins the highlighted line with every following line by the same speaker, until someone else speaks. That's one whole turn.
 - A joined line shows the **first sentence's timecode** and all the text. Repeat to build bigger blocks.
 - **u** splits a joined line back into its sentences, with their original times. Nothing is lost by joining.
+- **d** deletes the highlighted line (a sentence or a joined block), and **D** deletes that speaker's whole turn: the highlighted line plus the same speaker's lines on either side of it. Use it for hallucinated text, small talk you don't want in the notes, or a stretch of someone else's call. **Ctrl+Z** brings it back. A speaker left with no lines is removed from the speaker list, and their voice samples leave the library, just as when you give away their last line. The last remaining line can't be deleted.
 
 ## Tidy everything at once
 

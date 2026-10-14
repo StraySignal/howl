@@ -219,3 +219,56 @@ def test_viewer_reassign_to_existing_speaker_and_cancel(result_file):
         assert screen.session.sections[3]["speaker"] == "SPEAKER_00"
         assert screen.highlighted_section() == 3
     drive(result_file, steps)
+
+
+# ---- delete ------------------------------------------------------------------------
+
+def test_delete_section_removes_it_and_is_undoable(result_file):
+    s = Session(result_file)
+    assert s.delete(1) == "deleted the section"
+    assert [x["text"] for x in s.sections] == ["Hello there.", "Fine thanks.", "Yeah.", "Right."]
+    assert [x["text"] for x in Session(result_file).sections] == ["Hello there.", "Fine thanks.", "Yeah.", "Right."]   # saved
+    assert s.undo() == "undid: delete section" and len(s.sections) == 5 and s.sections[1]["text"] == "How are you?"
+    assert s.redo() == "redid: delete section" and len(s.sections) == 4
+
+
+def test_deleting_a_speakers_last_section_removes_the_speaker_and_its_library_sample(result_file):
+    s = Session(result_file)
+    s.rename("SPEAKER_01", "Bob")
+    assert SpeakerLibrary().names() == ["Bob"]
+    msg = s.delete(3)
+    assert "SPEAKER_01 has no sections left and was removed" in msg
+    assert SpeakerLibrary().names() == [] and s.labels() == ["SPEAKER_00"] and "SPEAKER_01" not in s.result["embeddings"]
+    s.undo()
+    assert s.labels() == ["SPEAKER_00", "SPEAKER_01"] and SpeakerLibrary().names() == ["Bob"]       # undo restores both
+
+
+def test_delete_turn_removes_the_whole_run_around_the_section(result_file):
+    s = Session(result_file)
+    assert s.delete_turn(1) == "deleted 3 section(s)"            # 0, 1, 2 are one speaker's run
+    assert [x["text"] for x in s.sections] == ["Yeah.", "Right."]
+    msg = s.delete_turn(0)                                       # "Yeah." is SPEAKER_01's only line: they go with it
+    assert msg.startswith("deleted 1 section(s)") and "SPEAKER_01 has no sections left" in msg and [x["text"] for x in s.sections] == ["Right."]
+
+
+def test_the_last_section_cant_be_deleted(result_file):
+    s = Session(result_file)
+    s.delete(4), s.delete(3), s.delete(2), s.delete(1)
+    assert s.delete(0) == "can't delete the only section" and len(s.sections) == 1
+    only = Session(result_file)
+    assert only.delete_turn(0) == "can't delete every section" and len(only.sections) == 1
+
+
+def test_viewer_delete_and_delete_turn(result_file):
+    async def steps(app, screen, pilot):
+        await pilot.press("down", "down", "d")                    # "Fine thanks."
+        await pilot.pause()
+        assert [x["text"] for x in screen.session.sections] == ["Hello there.", "How are you?", "Yeah.", "Right."]
+        assert screen.highlighted_section() == 2                  # the cursor stays put on the next line
+        await pilot.press("ctrl+z")
+        await pilot.pause()
+        assert len(screen.session.sections) == 5
+        await pilot.press("up", "D")                              # the first speaker's whole opening turn
+        await pilot.pause()
+        assert [x["text"] for x in screen.session.sections] == ["Yeah.", "Right."]
+    drive(result_file, steps)
