@@ -83,8 +83,20 @@ def _hf_login(token: str) -> None:
 
 
 def _download_whisper(model: str) -> None:
-    from faster_whisper.utils import download_model
-    download_model(model)
+    """Download the speech model for the backend that will run it: Parakeet, and Whisper on an Apple GPU (MLX), each
+    come from their own Hugging Face repo; everywhere else it is the faster-whisper model."""
+    import importlib.util
+    import platform
+
+    from .models import is_parakeet, mlx_repo, parakeet_repo
+    apple_gpu = sys.platform == "darwin" and platform.machine() == "arm64" and importlib.util.find_spec("mlx_whisper") is not None
+    repo = parakeet_repo(model) if is_parakeet(model) else (mlx_repo(model) if apple_gpu else None)
+    if repo:
+        from huggingface_hub import snapshot_download
+        snapshot_download(repo)
+    else:
+        from faster_whisper.utils import download_model
+        download_model(model)
 
 
 def _download_pyannote() -> None:
@@ -297,20 +309,21 @@ class Wizard:
         if self.skip_downloads:
             self.record("models", SKIP, "downloads skipped (they happen on first use)")
             return
-        say(f"Models: Whisper '{model}' ({MODEL_SIZES.get(model, '?')}) and the speaker-separation models (small).")
+        kind = "Parakeet" if "parakeet" in model else "Whisper"
+        say(f"Models: {kind} '{model}' ({MODEL_SIZES.get(model, '?')}) and the speaker-separation models (small).")
         say("  Downloading now means the first real transcription isn't slow.")
         if not self.io.confirm("Download them now?", True):
             self.record("models", SKIP, "will download on first use")
             return
         try:
-            say(f"  downloading Whisper '{model}'...")
+            say(f"  downloading {kind} '{model}'...")
             self.deps.download_whisper(model)
             say("  downloading the speaker-separation models...")
             self.deps.download_pyannote()
         except Exception as e:  # noqa: BLE001  (offline, no access yet, disk full...)
             self.record("models", FAIL, f"{type(e).__name__}: {str(e)[:150]}")
             return
-        self.record("models", OK, f"Whisper {model} + speaker models downloaded")
+        self.record("models", OK, f"{kind} {model} + speaker models downloaded")
 
     # ---- 5. saved defaults -----------------------------------------------------------
 

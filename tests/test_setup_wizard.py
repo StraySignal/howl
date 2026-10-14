@@ -244,3 +244,38 @@ def test_cli_setup_passes_flags(monkeypatch):
     monkeypatch.setattr(setup_wizard, "main", lambda yes, dl, st: seen.update(yes=yes, dl=dl, st=st) or 0)
     from howl.cli import main
     assert main(["setup", "--yes", "--skip-downloads"]) == 0 and seen == {"yes": True, "dl": True, "st": False}
+
+
+# ---- which model file the download step fetches --------------------------------------
+
+def _downloads(monkeypatch, model, *, mac, mlx_installed=True):
+    import importlib.util
+    import platform
+    import sys
+    import types
+
+    from howl import setup_wizard
+
+    got = []
+    monkeypatch.setattr(sys, "platform", "darwin" if mac else "linux")
+    monkeypatch.setattr(platform, "machine", lambda: "arm64" if mac else "x86_64")
+    real = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, "find_spec", lambda n, *a: (object() if mlx_installed else None) if n == "mlx_whisper" else real(n, *a))
+    monkeypatch.setitem(sys.modules, "huggingface_hub", types.SimpleNamespace(snapshot_download=lambda repo, **kw: got.append(("hub", repo))))
+    monkeypatch.setitem(sys.modules, "faster_whisper.utils", types.SimpleNamespace(download_model=lambda m, **kw: got.append(("fw", m))))
+    setup_wizard._download_whisper(model)
+    return got
+
+
+def test_parakeet_downloads_its_own_repo_on_any_machine(monkeypatch):
+    assert _downloads(monkeypatch, "parakeet-tdt-0.6b-v3", mac=True) == [("hub", "mlx-community/parakeet-tdt-0.6b-v3")]
+
+
+def test_whisper_on_an_apple_gpu_downloads_the_mlx_model_not_the_faster_whisper_one(monkeypatch):
+    assert _downloads(monkeypatch, "large-v3-turbo", mac=True) == [("hub", "mlx-community/whisper-large-v3-turbo")]
+
+
+def test_whisper_elsewhere_still_uses_faster_whisper(monkeypatch):
+    assert _downloads(monkeypatch, "small", mac=False) == [("fw", "small")]
+    assert _downloads(monkeypatch, "small", mac=True, mlx_installed=False) == [("fw", "small")]    # a Mac without the MLX extra
+    assert _downloads(monkeypatch, "tiny.en", mac=True) == [("fw", "tiny.en")]                       # no MLX version of it
