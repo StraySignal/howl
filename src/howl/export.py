@@ -145,7 +145,8 @@ def speaker_names(session: Session) -> list[str]:
     """Names of the named speakers who actually speak, in order of first appearance."""
     out: list[str] = []
     for sec in session.sections:
-        name = (session.speakers.get(sec["speaker"]) or {}).get("name")
+        info = session.speakers.get(sec["speaker"]) or {}
+        name = None if info.get("crowd") else info.get("name")     # the crowd is never a person to link
         if name and name not in out:
             out.append(name)
     return out

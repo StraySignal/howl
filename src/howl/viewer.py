@@ -21,7 +21,7 @@ from .formats import _ts
 from .jobqueue import MEDIA_EXTENSIONS
 from .modals import ChoiceModal, InputModal, NameModal
 from .player import Player
-from .session import NEW_SPEAKER, Session
+from .session import CROWD, NEW_SPEAKER, Session
 
 # Distinct, readable on dark and light terminals.
 PALETTE = ["cyan", "magenta", "yellow", "green", "blue", "red", "bright_cyan", "bright_magenta"]
@@ -242,11 +242,16 @@ class ResultScreen(Screen):
         if src is None:
             return
         others = [l for l in self.session.labels() if l != src]
+        if CROWD not in self.session.speakers and src != CROWD:
+            others.append(CROWD)                                    # fold a whole speaker into the crowd
         if not others:
             self.notify("Only one speaker, nothing to merge into", severity="warning")
             return
         options = []
         for l in others:
+            if l not in self.session.speakers:                      # the crowd, not created yet
+                options.append(("(crowd: unimportant chatter)", l))
+                continue
             s = self.session.stats(l)
             options.append((f"{l}  {s['name'] or '-'}  ({s['talk'] / 60:.1f} min, {s['turns']} sections)", l))
 
@@ -287,6 +292,8 @@ class ResultScreen(Screen):
             return
         current = self.session.sections[idx]["speaker"]
         options = [(f"{l}  {self.session.stats(l)['name'] or '-'}", l) for l in self.session.labels() if l != current]
+        if CROWD not in self.session.speakers and current != CROWD:
+            options.append(("(crowd: unimportant chatter)", CROWD))
         options.append(("(new speaker)", NEW_SPEAKER))
 
         def done(choice: str | None) -> None:

@@ -199,8 +199,8 @@ def test_viewer_reassign_to_new_speaker(result_file):
         await pilot.press("g")
         await pilot.pause()
         assert isinstance(app.screen, ChoiceModal)
-        assert [o.id for o in app.screen.query_one(OptionList).options] == ["SPEAKER_00", "__new__"]
-        await pilot.press("down", "enter")               # "(new speaker)"
+        assert [o.id for o in app.screen.query_one(OptionList).options] == ["SPEAKER_00", "CROWD", "__new__"]
+        await pilot.press("down", "down", "enter")       # "(new speaker)", after the crowd option
         await pilot.pause()
         assert screen.session.sections[3]["speaker"] == "SPEAKER_02"
         assert screen.session.labels() == ["SPEAKER_00", "SPEAKER_02"]   # SPEAKER_01 had only that section
@@ -271,4 +271,89 @@ def test_viewer_delete_and_delete_turn(result_file):
         await pilot.press("up", "D")                              # the first speaker's whole opening turn
         await pilot.pause()
         assert [x["text"] for x in screen.session.sections] == ["Yeah.", "Right."]
+    drive(result_file, steps)
+
+
+# ---- crowd ("unimportant") speaker --------------------------------------------------
+
+def test_reassigning_to_the_crowd_creates_it_without_a_voice_or_library_sample(result_file):
+    from howl.session import CROWD
+    s = Session(result_file)
+    s.rename("SPEAKER_00", "Alice")
+    n_samples = len(SpeakerLibrary().people["Alice"])
+    msg = s.reassign(2, CROWD)
+    assert msg.startswith("moved to Crowd") and "not used for speaker profiles" in msg
+    assert s.sections[2]["speaker"] == CROWD and s.display_name(CROWD) == "Crowd"
+    assert CROWD not in s.result["embeddings"] and not s.stats(CROWD)["has_voice"] and s.stats(CROWD)["crowd"]
+    assert s.speakers[CROWD]["manual"] is True                                  # library matching never touches it
+    assert len(SpeakerLibrary().people["Alice"]) == n_samples and "Crowd" not in SpeakerLibrary().names()
+
+
+def test_the_crowd_cant_be_named_accepted_or_cleared_and_rematch_leaves_it_alone(result_file):
+    from howl.session import CROWD, CROWD_MSG
+    s = Session(result_file)
+    s.reassign(3, CROWD)
+    assert s.rename(CROWD, "Bob") == CROWD_MSG and s.accept(CROWD) == CROWD_MSG and s.clear_name(CROWD) == CROWD_MSG
+    assert SpeakerLibrary().names() == [] and s.speakers[CROWD]["name"] == "Crowd"
+    s.rematch()
+    assert s.speakers[CROWD]["name"] == "Crowd"
+
+
+def test_the_crowd_goes_away_when_empty_and_undo_brings_it_back(result_file):
+    from howl.session import CROWD
+    s = Session(result_file)
+    s.reassign(3, CROWD)
+    s.reassign(3, "SPEAKER_00")
+    assert CROWD not in s.speakers                                              # no lines left, so no crowd
+    s.undo()
+    assert s.sections[3]["speaker"] == CROWD and CROWD in s.speakers
+    s.undo()
+    assert CROWD not in s.speakers and s.sections[3]["speaker"] == "SPEAKER_01"
+
+
+def test_merging_a_speaker_into_the_crowd_drops_their_voice_and_library_sample(result_file):
+    from howl.session import CROWD
+    s = Session(result_file)
+    s.rename("SPEAKER_01", "Bob")
+    assert SpeakerLibrary().names() == ["Bob"]
+    msg = s.merge("SPEAKER_01", CROWD)
+    assert msg.startswith("merged SPEAKER_01 into CROWD")
+    assert SpeakerLibrary().names() == [] and "SPEAKER_01" not in s.speakers and s.sections[3]["speaker"] == CROWD
+    assert CROWD not in s.result["embeddings"] and s.speakers[CROWD]["name"] == "Crowd"
+
+
+def test_merging_the_crowd_into_a_speaker_does_not_hand_over_the_name(result_file):
+    from howl.session import CROWD
+    s = Session(result_file)
+    s.reassign(3, CROWD)
+    s.merge(CROWD, "SPEAKER_00")
+    assert CROWD not in s.speakers and s.speakers["SPEAKER_00"]["name"] is None
+    assert all(x["speaker"] == "SPEAKER_00" for x in s.sections)
+
+
+def test_the_crowd_is_never_added_to_a_notes_people_list(result_file):
+    from howl.export import speaker_names
+    from howl.session import CROWD
+    s = Session(result_file)
+    s.rename("SPEAKER_00", "Alice")
+    s.reassign(3, CROWD)
+    assert speaker_names(s) == ["Alice"]
+
+
+def test_viewer_offers_the_crowd_when_giving_a_line_away_and_when_merging(result_file):
+    from howl.session import CROWD
+
+    async def steps(app, screen, pilot):
+        await pilot.press("down", "down", "down", "g")                 # SPEAKER_01's "Yeah."
+        await pilot.pause()
+        assert isinstance(app.screen, ChoiceModal)
+        ids = [o.id for o in app.screen.query_one(OptionList).options]
+        assert ids == ["SPEAKER_00", CROWD, "__new__"]
+        await pilot.press("down", "enter")                             # the crowd option
+        await pilot.pause()
+        assert screen.session.sections[3]["speaker"] == CROWD
+        await pilot.press("g")                                         # a crowd line: it can be given back, no second crowd option
+        await pilot.pause()
+        assert CROWD not in [o.id for o in app.screen.query_one(OptionList).options]
+        await pilot.press("escape")
     drive(result_file, steps)
