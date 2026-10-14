@@ -25,7 +25,9 @@ def detect_speech(audio: np.ndarray) -> list[Region]:
     """Speech regions in seconds, from the Silero detector that ships with faster-whisper (no extra install)."""
     from faster_whisper.vad import VadOptions, get_speech_timestamps
 
-    stamps = get_speech_timestamps(audio, VadOptions(min_silence_duration_ms=500, speech_pad_ms=100), sampling_rate=SAMPLE_RATE)
+    # Blips shorter than 250 ms (a cough, a click) are dropped: they are not transcribable, and Parakeet refuses clips
+    # that short outright.
+    stamps = get_speech_timestamps(audio, VadOptions(min_silence_duration_ms=500, min_speech_duration_ms=250, speech_pad_ms=100), sampling_rate=SAMPLE_RATE)
     return [(s["start"] / SAMPLE_RATE, s["end"] / SAMPLE_RATE) for s in stamps]
 
 

@@ -250,3 +250,19 @@ def test_the_whole_menu_fits_an_80x24_terminal():
 def test_every_blurb_fits_its_column_so_nothing_is_cut_off_mid_word():
     assert [i.key for i in ITEMS if len(i.blurb) > BLURB_MAX] == []
     assert len({i.key for i in ITEMS}) == len(ITEMS)                       # and no two items share a letter
+
+
+def test_the_footer_does_not_advertise_ctrl_q_or_ctrl_p():
+    """Ctrl+Q still quits (and asks first), but neither it nor Textual's command palette is shown in the footer."""
+    async def go():
+        app = tui.HowlApp()
+        async with app.run_test(size=(100, 30)) as pilot:
+            await pilot.pause()
+            assert isinstance(app.screen, MenuScreen)
+            shown = [key for key, active in app.screen.active_bindings.items() if active.binding.show]
+            assert "ctrl+q" not in shown and "ctrl+p" not in shown
+            assert "ctrl+q" in app.screen.active_bindings          # the key itself still works
+            await pilot.press("ctrl+p")
+            await pilot.pause()
+            assert isinstance(app.screen, MenuScreen)               # no command palette opened
+    asyncio.run(go())
