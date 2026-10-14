@@ -43,6 +43,7 @@ class ResultScreen(Screen):
         Binding("d", "delete", "Delete section"),
         Binding("D", "delete_turn", "Delete turn"),
         Binding("T", "tidy", "Tidy"),
+        Binding("A", "join_all_turns", "Join all turns"),
         Binding("r", "rematch", "Re-match"),
         Binding("ctrl+z", "undo", "Undo"),
         Binding("ctrl+y", "redo", "Redo"),
@@ -109,6 +110,7 @@ class ResultScreen(Screen):
         keep = str(select) if select is not None else None
         if keep is None and listing.highlighted is not None and listing.option_count:
             keep = listing.get_option_at_index(listing.highlighted).id
+        row = self._cursor_row(listing)                     # where the cursor sits in the viewport, to put it back there
         listing.clear_options()
         options = []
         for i, sec in enumerate(self.session.sections):
@@ -122,8 +124,34 @@ class ResultScreen(Screen):
         listing.add_options(options)
         if options:
             listing.highlighted = next((i for i, o in enumerate(options) if o.id == keep), 0)
+            self.call_after_refresh(self._place_cursor, listing, row)
         listing.border_title = f"{len(options)} sections" + (
             f" - {self.session.display_name(self.filter_label)} only" if self.filter_label else "")
+
+    CONTEXT_LINES = 3      # keep at least this many lines visible below the cursor after an edit
+
+    @staticmethod
+    def _cursor_row(listing: OptionList) -> int | None:
+        """The cursor's row within the visible list (0 = top), or None if it can't be worked out."""
+        try:
+            return listing._index_to_line[listing.highlighted] - int(listing.scroll_y)
+        except (KeyError, TypeError, AttributeError):
+            return None
+
+    def _place_cursor(self, listing: OptionList, row: int | None) -> None:
+        """After the list is rebuilt, put the cursor back where it was in the viewport, but never so low that the
+        next lines are cut off. A rebuilt list otherwise scrolls the minimum, which leaves the cursor on the last row."""
+        try:
+            height = listing.scrollable_content_region.height
+            line = listing._index_to_line[listing.highlighted]
+            size = listing._heights[listing.highlighted]
+        except (KeyError, TypeError, AttributeError):
+            return
+        if height <= 0:
+            return
+        lowest = max(0, height - size - self.CONTEXT_LINES)       # the lowest row the cursor may sit on
+        row = height // 4 if row is None or row < 0 else row
+        listing.scroll_to(y=max(0, line - min(row, lowest)), animate=False)
 
     def refresh_all(self, select: int | None = None) -> None:
         self.refresh_speakers()
@@ -336,15 +364,25 @@ class ResultScreen(Screen):
         def done(raw: str | None) -> None:
             if raw is None:
                 return
+            if raw.strip().lower() in ("all", "0"):                 # no limits: the same as A
+                self.action_join_all_turns()
+                return
             if not raw.strip().isdigit() or int(raw) < 1:
-                self.notify("Enter a whole number of words, e.g. 80", severity="error")
+                self.notify("Enter a whole number of words, e.g. 80 (or 'all' for whole turns)", severity="error")
                 return
             idx = self.highlighted_section()
             self.notify(self.session.tidy(max_words=int(raw)))
             self.refresh_all(min(idx or 0, len(self.session.sections) - 1))
 
         self.app.push_screen(InputModal("Join same-speaker sentences into blocks of up to how many words?", "80",
-                                        hint="Pauses over 2 seconds still start a new block. Ctrl+Z undoes it."), done)
+                                        hint="Pauses over 2 seconds still start a new block. Type 'all' to join every "
+                                             "whole turn instead (same as A). Ctrl+Z undoes it."), done)
+
+    def action_join_all_turns(self) -> None:
+        """Join every speaker's whole run of consecutive sections, no word or pause limit."""
+        idx = self.highlighted_section()
+        self.notify(self.session.join_all_turns() + " (Ctrl+Z undoes it)")
+        self.refresh_all(min(idx or 0, len(self.session.sections) - 1))
 
     def _history(self, method) -> None:
         idx = self.highlighted_section()

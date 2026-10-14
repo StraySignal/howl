@@ -421,17 +421,18 @@ class Session:
         return f"redid: {snap['desc']}"
 
     @_undoable("tidy sections")
-    def tidy(self, max_words: int = 80, max_gap: float = 2.0) -> str:
+    def tidy(self, max_words: int | None = 80, max_gap: float | None = 2.0) -> str:
         """Join runs of consecutive same-speaker sections into blocks.
 
         A block ends at a speaker change, a pause longer than `max_gap` seconds, or when it would exceed
-        `max_words` words, so a long monologue still comes out as several blocks.
+        `max_words` words, so a long monologue still comes out as several blocks. `None` for either limit means
+        no limit: `tidy(None, None)` joins every speaker's whole turn (see `join_all_turns`).
         """
         before, out = len(self.sections), []
         for sec in self.sections:
             prev = out[-1] if out else None
-            if (prev and prev["speaker"] == sec["speaker"] and sec["start"] - prev["end"] <= max_gap
-                    and len(prev["text"].split()) + len(sec["text"].split()) <= max_words):
+            if (prev and prev["speaker"] == sec["speaker"] and (max_gap is None or sec["start"] - prev["end"] <= max_gap)
+                    and (max_words is None or len(prev["text"].split()) + len(sec["text"].split()) <= max_words)):
                 out[-1] = join_sections(prev, sec)
             else:
                 out.append(sec)
@@ -440,3 +441,10 @@ class Session:
         self.result["utterances"] = out
         self.save()
         return f"tidied: {before} -> {len(out)} sections"
+
+    @_undoable("join all turns")
+    def join_all_turns(self) -> str:
+        """Join every speaker's run of consecutive sections into one section, however long or spread out."""
+        before = len(self.sections)
+        msg = self.tidy(None, None)
+        return msg.replace("tidied", "joined all turns") if len(self.sections) != before else "every turn is already one section"
