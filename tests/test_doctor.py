@@ -13,13 +13,16 @@ from howl.hardware import Gpu, Hardware, Recommendation, recommend
 
 
 def rec(device="cpu", model="small"):
-    return Recommendation(device, "int8" if device == "cpu" else "float16", model, "cpu" if device == "cpu" else "cu124")
+    return Recommendation(device, "int8" if device == "cpu" else "float16", model, "cu124" if device == "cuda" else "cpu",
+                          backend_extra="apple" if device == "mps" else "")
 
 
-def fake_torch(monkeypatch, version="2.5.1+cpu", cuda_ok=False, cuda_version=None, name="GPU"):
+def fake_torch(monkeypatch, version="2.5.1+cpu", cuda_ok=False, cuda_version=None, name="GPU", mps_ok=False):
     mod = types.SimpleNamespace(__version__=version, __file__="/x/torch/__init__.py", version=types.SimpleNamespace(cuda=cuda_version),
                                 cuda=types.SimpleNamespace(is_available=lambda: cuda_ok, get_device_name=lambda i: name,
-                                                           empty_cache=lambda: None))
+                                                           empty_cache=lambda: None),
+                                backends=types.SimpleNamespace(mps=types.SimpleNamespace(is_available=lambda: mps_ok)),
+                                mps=types.SimpleNamespace(empty_cache=lambda: None))
     monkeypatch.setitem(sys.modules, "torch", mod)
     return mod
 
@@ -150,9 +153,40 @@ def test_resolve_device(monkeypatch):
     assert pipeline.resolve_device("auto") == "cuda" and pipeline.resolve_device("cuda") == "cuda"
 
 
+def test_resolve_device_apple_gpu(monkeypatch):
+    fake_torch(monkeypatch, mps_ok=True)
+    assert pipeline.resolve_device("auto") == "mps" and pipeline.resolve_device("mps") == "mps"
+    assert pipeline.resolve_device("cpu") == "cpu"
+    fake_torch(monkeypatch, mps_ok=False)
+    assert pipeline.resolve_device("auto") == "cpu"
+    with pytest.raises(SystemExit, match="Apple GPU"):
+        pipeline.resolve_device("mps")
+    fake_torch(monkeypatch, cuda_ok=True, mps_ok=True)
+    assert pipeline.resolve_device("auto") == "cuda"          # an NVIDIA GPU still wins when both are visible
+
+
+def test_mlx_model_names():
+    assert pipeline.mlx_repo("large-v3-turbo") == "mlx-community/whisper-large-v3-turbo"
+    assert pipeline.mlx_repo("small") == "mlx-community/whisper-small-mlx"
+    assert pipeline.mlx_repo("someone/their-model") == "someone/their-model" and pipeline.mlx_repo("tiny.en") is None
+
+
+def test_apple_gpu_transcription_uses_mlx_and_falls_back_to_the_cpu(monkeypatch, tmp_path):
+    fake_torch(monkeypatch, mps_ok=True)
+    seen, said = [], []
+    monkeypatch.setattr(pipeline, "_mlx_once", lambda *a: seen.append("mlx") or (["w"], "en"))
+    monkeypatch.setattr(pipeline, "_whisper_once", lambda *a: seen.append(a[-2:]) or (["cpu word"], "en"))
+    assert pipeline.transcribe_words(tmp_path / "a.wav", "small", None, said.append, "mps", "float16") == (["w"], "en")
+    assert seen == ["mlx"]
+    monkeypatch.setattr(pipeline, "_mlx_once", lambda *a: (_ for _ in ()).throw(ImportError("No module named 'mlx_whisper'")))
+    out = pipeline.transcribe_words(tmp_path / "a.wav", "small", None, said.append, "mps", "float16")
+    assert out == (["cpu word"], "en") and seen[-1] == ("cpu", "int8")
+    assert any("GPU transcription failed" in m and "mlx_whisper" in m and "retrying on the CPU" in m for m in said)
+
+
 def test_default_compute_type():
     d = pipeline.default_compute_type
-    assert (d("cuda"), d("cpu")) == ("float16", "int8")
+    assert (d("cuda"), d("cpu"), d("mps")) == ("float16", "int8", "float16")
     assert d("cpu", "float16") == "int8" and d("cpu", "int8_float16") == "int8"    # the CPU can't do fp16
     assert d("cuda", "int8_float16") == "int8_float16" and d("cpu", "float32") == "float32"
 
@@ -214,3 +248,28 @@ def test_gpu_build_without_a_gpu_is_informational_with_a_cpu_reinstall(monkeypat
     fake_torch(monkeypatch, "2.5.1+cu124", cuda_ok=False, cuda_version="12.4")
     (c,) = check_torch(rec("cpu"))
     assert c.status == INFO and "about 2 GB smaller" in c.detail and "[cpu]" in c.fix
+
+
+# ---- Apple GPU checks -----------------------------------------------------------------
+
+def test_check_torch_on_apple_silicon(monkeypatch):
+    fake_torch(monkeypatch, mps_ok=True)
+    (c,) = check_torch(rec("mps"))
+    assert c.status == OK and "Apple GPU usable" in c.detail
+    (c,) = check_torch(rec("cpu"))
+    assert c.status == INFO and "recommendation is the CPU" in c.detail
+    fake_torch(monkeypatch, mps_ok=False)
+    (c,) = check_torch(rec("mps"))
+    assert c.status == WARN and "can't use the Apple GPU" in c.detail
+
+
+def test_check_mlx(monkeypatch):
+    import importlib.util
+    from howl.doctor import check_mlx
+    assert check_mlx(rec("cpu")) == [] and check_mlx(rec("cuda")) == []
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: object())
+    (c,) = check_mlx(rec("mps"))
+    assert c.status == OK and "Apple GPU" in c.detail
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: None)
+    (c,) = check_mlx(rec("mps"))
+    assert c.status == WARN and "[cpu,apple]" in c.fix

@@ -38,7 +38,7 @@ Howl reads the facts from your machine and applies simple rules:
 
 Older cards (before the "Volta" generation) use plain `int8` instead of `float16`. Cards too old for current PyTorch, or a **driver older than version 525**, are not used; Howl says why and runs on the CPU. For example an RTX 3080 (10 GB) is recommended `large-v3` on the GPU.
 
-**No usable NVIDIA card** (AMD, Intel, no graphics card, or a Mac): the CPU is used, and the model depends on cores and memory:
+**No usable GPU** (AMD, Intel, an Intel Mac, or no graphics card): the CPU is used, and the model depends on cores and memory:
 
 | Processor | Recommended |
 |---|---|
@@ -50,7 +50,18 @@ These thresholds are sensible starting points, not benchmark results. If you hav
 
 ### Apple Silicon (M1/M2/…)
 
-Howl recognises an Apple chip and uses its CPU cores. It does not use the Mac's GPU: the transcription engine (faster-whisper) has no Apple GPU support. Macs have not been tested yet, so speeds are unknown.
+Howl uses the Mac's GPU. Two pieces do the work:
+
+- **Transcription** runs through [MLX](https://github.com/ml-explore/mlx), Apple's array framework for Apple Silicon (the `mlx-whisper` package, installed by the `apple` extra, which the installer adds for you). faster-whisper has no Apple GPU support, so it is only the fallback.
+- **Speaker detection** runs on PyTorch's Metal (`mps`) backend. A few operators Metal lacks run on the CPU automatically.
+
+If either GPU step fails, Howl says so and reruns that step on the CPU.
+
+The model is chosen by memory, since a Mac's GPU shares it with everything else: 16 GB or more gets `large-v3-turbo` (close to `large-v3` in accuracy, much faster); 8 GB gets `small`; less gets `base`.
+
+Measured on a MacBook Pro with an M1 Pro (14 GPU cores, 16 GB): a 5-minute recording with three speakers went through the whole pipeline (`large-v3-turbo`, MLX, Metal) in about 72 seconds. Transcription alone ran at roughly 11x real time with `large-v3-turbo` and 4x with `large-v3`. Speaker detection on Metal took 2.5 seconds for a 36-second clip, against 30 seconds on the CPU, with identical results. One machine, synthetic speech: treat the numbers as a guide, not a promise.
+
+If `howl doctor` says "MLX Whisper: not installed", reinstall with the command it prints (the extras are `cpu,apple`).
 
 ### AMD and Intel graphics
 

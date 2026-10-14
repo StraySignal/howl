@@ -58,7 +58,7 @@ def install_source() -> tuple[str, str] | None:
 
 
 def reinstall_command(extra: str) -> str:
-    """The command that reinstalls Howl from wherever it came from, with the given torch extra (cpu | cu124)."""
+    """The command that reinstalls Howl from wherever it came from, with the given extras (cpu | cu124, plus apple on a Mac)."""
     src = install_source()
     if src is None:
         return f'uv tool install --force "howl[{extra}]"   (from the same place you installed it)'
@@ -98,7 +98,16 @@ def check_torch(rec: Recommendation) -> list[Check]:
         if rec.device == "cpu":
             out[0].status, out[0].detail = INFO, out[0].detail + " (recommendation is the CPU, but the GPU works)"
         return out
+    mps = getattr(getattr(torch, "backends", None), "mps", None)
+    if mps is not None and mps.is_available():
+        out = [Check("PyTorch", OK, f"{version}, Apple GPU usable (Metal / mps)")]
+        if rec.device == "cpu":
+            out[0].status, out[0].detail = INFO, out[0].detail + " (recommendation is the CPU, but the GPU works)"
+        return out
     built_for = "a GPU-capable build" if torch.version.cuda else "the CPU-only build"
+    if rec.device == "mps":
+        return [Check("PyTorch", WARN, f"{version} can't use the Apple GPU, but this machine has one",
+                      "needs a Mac with Apple Silicon and macOS 12.3+; reinstall Howl if this one just moved from an Intel Mac")]
     if rec.device == "cuda":
         return [Check("PyTorch", WARN, f"{version} ({built_for}) can't use the GPU, but this machine has one",
                       reinstall_command(rec.torch_extra))]
@@ -106,6 +115,17 @@ def check_torch(rec: Recommendation) -> list[Check]:
         return [Check("PyTorch", INFO, f"{version} (GPU build) installed, but no usable GPU was found; works, but the CPU "
                       f"build is about 2 GB smaller", reinstall_command("cpu"))]
     return [Check("PyTorch", OK, f"{version} ({built_for}); running on the CPU")]
+
+
+def check_mlx(rec: Recommendation) -> list[Check]:
+    """Whisper runs on the Apple GPU through MLX; without mlx-whisper it falls back to the (much slower) CPU."""
+    if rec.device != "mps":
+        return []
+    import importlib.util
+    if importlib.util.find_spec("mlx_whisper") is not None:
+        return [Check("MLX Whisper", OK, "installed (transcription runs on the Apple GPU)")]
+    return [Check("MLX Whisper", WARN, "not installed, so transcription would run on the CPU",
+                  reinstall_command(f"{rec.torch_extra},{rec.backend_extra}"))]
 
 
 def check_config(rec: Recommendation) -> list[Check]:
@@ -168,7 +188,7 @@ def check_whisper_cached(model: str, cached=None) -> Check:
 def run_checks(hw: Hardware | None = None, offline: bool = False) -> tuple[Hardware, Recommendation, list[Check]]:
     hw = hw or detect()
     rec = recommend(hw)
-    checks = check_ffmpeg(hw.os) + check_torch(rec) + check_config(rec)
+    checks = check_ffmpeg(hw.os) + check_torch(rec) + check_mlx(rec) + check_config(rec)
     if not offline:
         checks += check_huggingface()
     try:
@@ -183,7 +203,8 @@ SYMBOL = {OK: "[ok]  ", WARN: "[!]   ", FAIL: "[FAIL]", INFO: "[i]   "}
 
 def render(hw: Hardware, rec: Recommendation, checks: list[Check]) -> str:
     lines = ["This machine", *[f"  {l}" for l in describe(hw)], "", "Recommended"]
-    lines.append(f"  device={rec.device}, model={rec.model}, compute_type={rec.compute_type}, torch build={rec.torch_extra}")
+    lines.append(f"  device={rec.device}, model={rec.model}, compute_type={rec.compute_type}, torch build={rec.torch_extra}"
+                 + (f", backend={rec.backend_extra}" if rec.backend_extra else ""))
     lines += [f"  - {n}" for n in rec.notes] + [f"  Expect: {rec.expect}", "", "This install"]
     for c in checks:
         lines.append(f"  {SYMBOL[c.status]} {c.name}: {c.detail}")

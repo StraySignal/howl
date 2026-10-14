@@ -13,6 +13,10 @@ pytestmark = pytest.mark.skipif(sys.platform not in ("linux", "darwin") or shuti
                                 reason="needs bash on Linux or macOS")
 
 
+linux_only = pytest.mark.skipif(sys.platform != "linux", reason="the NVIDIA detection path only runs on Linux")
+apple_silicon_only = pytest.mark.skipif(sys.platform != "darwin" or os.uname().machine != "arm64", reason="needs an Apple Silicon Mac")
+
+
 def run(tmp_path, *args, smi=None):
     bindir = tmp_path / "bin"
     bindir.mkdir(exist_ok=True)
@@ -28,18 +32,21 @@ def run(tmp_path, *args, smi=None):
     return done.returncode, done.stdout + done.stderr
 
 
+@linux_only
 def test_nvidia_gpu_with_a_current_driver_picks_the_cuda_build(tmp_path):
     code, out = run(tmp_path, "--source", "git+ssh://git@github.com/StraySignal/howl", smi=("551.86", "NVIDIA GeForce RTX 3080"))
     assert code == 0 and "PyTorch build: cu124 (found NVIDIA GeForce RTX 3080 (driver 551))" in out
     assert 'uv tool install --force "howl[cu124] @ git+ssh://git@github.com/StraySignal/howl"' in out
 
 
+@linux_only
 def test_old_driver_falls_back_to_cpu_and_says_why(tmp_path):
     code, out = run(tmp_path, "--source", "https://github.com/StraySignal/howl", smi=("470.82", "NVIDIA GeForce GTX 970"))
     assert "PyTorch build: cpu" in out and "older than 525" in out
     assert 'howl[cpu] @ git+https://github.com/StraySignal/howl' in out          # a bare https URL gets the git+ prefix
 
 
+@linux_only
 def test_no_gpu_and_command_line_overrides(tmp_path):
     src = str(SCRIPTS.parent)
     code, out = run(tmp_path, "--source", src, smi=("", ""))             # an nvidia-smi that reports nothing, whatever this host has
@@ -47,6 +54,15 @@ def test_no_gpu_and_command_line_overrides(tmp_path):
     code, out = run(tmp_path, "--gpu", "--source", src, smi=("470.1", "x"))
     assert "PyTorch build: cu124 (chosen on the command line)" in out and f"{src}[cu124]" in out
     code, out = run(tmp_path, "--cpu", "--source", src, smi=("551.86", "NVIDIA GeForce RTX 3080"))
+    assert "PyTorch build: cpu (chosen on the command line)" in out and f"{src}[cpu]" in out
+
+
+@apple_silicon_only
+def test_apple_silicon_gets_the_mlx_extra(tmp_path):
+    src = str(SCRIPTS.parent)
+    code, out = run(tmp_path, "--source", src)
+    assert "PyTorch build: cpu,apple (Apple Silicon" in out and f"{src}[cpu,apple]" in out
+    code, out = run(tmp_path, "--cpu", "--source", src)                     # an explicit choice is respected: no MLX
     assert "PyTorch build: cpu (chosen on the command line)" in out and f"{src}[cpu]" in out
 
 

@@ -34,6 +34,6 @@ howl tui meeting.json      # review the result: p play, n name a speaker, E expo
 | [Troubleshooting](docs/troubleshooting.md) | Problems and fixes |
 | [Reference](docs/reference.md) | Every command, key, setting and file location |
 
-**Status.** Everything has been run end to end on Linux with a CPU. NVIDIA GPU, Windows and macOS support is written and unit-tested but **not yet run on those systems**.
+**Status.** Everything has been run end to end on Linux with a CPU. Apple Silicon (GPU via MLX and Metal) has been run end to end on one M1 Pro Mac. NVIDIA GPU and Windows support is written and unit-tested but **not yet run on those systems**.
 
 **Working on Howl itself?** See [docs/agents/AGENTS.md](docs/agents/AGENTS.md).
