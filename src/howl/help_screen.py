@@ -50,7 +50,7 @@ Press the letter shown next to an item, or move with the arrow keys and press **
 | **n**, **a**, **x**, **r** | Name the speaker, accept a match, "not them", re-match |
 | **m** | Merge a speaker into another |
 | **e**, **g** | Edit the text, give the line to another speaker |
-| **j**, **J**, **u**, **T** | Join with next, join the whole turn, split, tidy everything |
+| **j**, **J**, **A**, **u**, **T** | Join with next, join this turn, join every turn, split, tidy into blocks |
 | **d**, **D** | Delete the line, delete the speaker's whole turn (Ctrl+Z brings it back) |
 | **g**, **m** | ...and pick **crowd** to mark chatter as unimportant: it has no voice profile and is never linked as a person |
 | **Ctrl+Z**, **Ctrl+Y** | Undo, redo |

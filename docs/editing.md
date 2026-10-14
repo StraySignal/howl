@@ -29,7 +29,8 @@ Everything you do is **saved immediately** to the `.json`, and the `.md`/`.srt` 
 | **u** | Split a joined line back into sentences |
 | **d** | Delete the highlighted line |
 | **D** | Delete the speaker's whole run of consecutive lines around it |
-| **T** | Tidy the whole transcript (join runs of the same speaker into blocks) |
+| **T** | Tidy the whole transcript into blocks of up to N words (a pause over 2 seconds also starts a new block) |
+| **A** | Join all turns: every speaker's consecutive lines become one line, with no word or pause limit |
 | **Ctrl+Z** / **Ctrl+Y** | Undo / redo |
 | **f** | Show only the highlighted speaker's lines |
 | **n a x r m** | Naming and matching speakers: see [Speakers](speakers.md) |
@@ -60,7 +61,9 @@ This is the fix for the common boundary glitch where the first word of someone's
 
 **T** asks for a maximum number of words per block (default 80), then joins each speaker's consecutive sentences into blocks of up to that size. A block also ends at a **pause longer than 2 seconds**, so a long monologue still comes out as several readable paragraphs and a long silence starts a new one. On an 18-minute meeting this took 273 lines down to 106.
 
-From the command line: `howl tidy meeting.json --max-words 80 --max-gap 2`.
+**A** (join all turns) does the same with no limits: every speaker's run of consecutive lines becomes a single line, however long it is and however long the pauses are. Typing `all` at the **T** prompt does the same. Use **T** when you want readable paragraphs, **A** when you want one block per turn.
+
+From the command line: `howl tidy meeting.json --max-words 80 --max-gap 2`, or `howl tidy meeting.json --all` to join whole turns.
 
 Tidy is a single undo step, so it's safe to try different sizes.
 

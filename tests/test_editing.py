@@ -357,3 +357,66 @@ def test_viewer_offers_the_crowd_when_giving_a_line_away_and_when_merging(result
         assert CROWD not in [o.id for o in app.screen.query_one(OptionList).options]
         await pilot.press("escape")
     drive(result_file, steps)
+
+
+# ---- join all turns, and the cursor staying in view after an edit -------------------------------
+
+def test_join_all_turns_ignores_the_word_and_pause_limits(result_file):
+    s = Session(result_file)
+    s.result["utterances"][1]["start"], s.result["utterances"][1]["end"] = 500.0, 501.0       # a very long pause
+    for u in s.result["utterances"][1:3]:
+        u["text"] = "word " * 60                                                              # far over 80 words together
+    assert s.tidy() == "nothing to tidy"                                                       # tidy keeps the pause and word caps
+    n = len(s.sections)
+    msg = s.join_all_turns()
+    assert msg.startswith("joined all turns") and [x["speaker"] for x in s.sections] == ["SPEAKER_00", "SPEAKER_01", "SPEAKER_00"]
+    assert len(s.sections) < n and len(s.sections[0]["parts"]) == 3
+    assert s.join_all_turns() == "every turn is already one section"
+    s.undo()
+    assert len(s.sections) == n                                                                # one undo step
+
+
+def many_sections_result(n=60):
+    def one(i):
+        return sec(i * 2.0, i * 2.0 + 1.5, "SPEAKER_00" if (i // 4) % 2 == 0 else "SPEAKER_01", f"Line number {i}.")
+    r = make_result()
+    r["utterances"] = [one(i) for i in range(n)]
+    return r
+
+
+def test_viewer_join_all_turns_key_and_tidy_all(tmp_path):
+    p = tmp_path / "m.json"
+    p.write_text(json.dumps(many_sections_result(16)))
+
+    async def steps(app, screen, pilot):
+        assert len(screen.session.sections) == 16
+        await pilot.press("A")
+        await pilot.pause()
+        assert len(screen.session.sections) == 4                                   # 4 runs of 4 lines
+        await pilot.press("ctrl+z", "T")
+        await pilot.pause()
+        assert isinstance(app.screen, InputModal)
+        app.screen.query_one("Input").value = "all"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert len(screen.session.sections) == 4
+    drive(p, steps)
+
+
+def test_the_cursor_keeps_context_below_it_after_joining(tmp_path):
+    p = tmp_path / "m.json"
+    p.write_text(json.dumps(many_sections_result(60)))
+
+    async def steps(app, screen, pilot):
+        listing = screen.query_one("#sections", OptionList)
+        for _ in range(40):                                   # walk down until the cursor is on the bottom row of the view
+            await pilot.press("down")
+        await pilot.pause()
+        height = listing.scrollable_content_region.height
+        assert listing._index_to_line[listing.highlighted] - int(listing.scroll_y) >= height - 2
+        await pilot.press("j")                                # join with the next line (same speaker)
+        await pilot.pause()
+        await pilot.pause()
+        row = listing._index_to_line[listing.highlighted] - int(listing.scroll_y)
+        assert 0 <= row <= height - 1 - screen.CONTEXT_LINES, f"cursor on row {row} of {height}: the next lines are cut off"
+    drive(p, steps)

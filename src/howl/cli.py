@@ -217,7 +217,7 @@ def cmd_export(args) -> int:
 
 def cmd_tidy(args) -> int:
     session = open_session(args.result)
-    log(session.tidy(args.max_words, args.max_gap))
+    log(session.join_all_turns() if args.all else session.tidy(args.max_words, args.max_gap))
     return 0
 
 
@@ -365,6 +365,7 @@ def main(argv: list[str] | None = None) -> int:
     td.add_argument("result")
     td.add_argument("--max-words", type=int, default=80, help="most words in one block (default 80)")
     td.add_argument("--max-gap", type=float, default=2.0, help="longest pause inside a block, in seconds (default 2)")
+    td.add_argument("--all", action="store_true", help="join every speaker's whole turn (no word or pause limit)")
     td.set_defaults(func=cmd_tidy)
 
     su = sub.add_parser("setup", help="guided setup for a new machine")
