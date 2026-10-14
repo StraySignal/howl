@@ -59,3 +59,55 @@ def test_parakeet_is_used_on_the_apple_gpu_and_falls_back_to_whisper_on_the_cpu(
     assert pipeline.transcribe_words(tmp_path / "a.wav", "parakeet", None, said.append, "mps", "float16") == (["w"], "en")
     assert seen[-1] == ("cpu", "small")
     assert any("out of memory" in m and "Whisper 'small'" in m for m in said)
+
+
+# ---- diarization progress -------------------------------------------------------------
+
+def test_diarization_progress_reports_every_ten_percent_and_each_step():
+    said = []
+    hook = pipeline.DiarizationProgress(said.append)
+    for done in range(0, 101):                                   # a slow step that reports a count on every batch
+        hook("segmentation", None, None, 100, done)
+    hook("speaker_counting", None)                               # a step that reports once, with no counts
+    for done in (1, 40, 41, 100):
+        hook("embeddings", None, None, 100, done)
+    assert said[0] == "  diarizing: finding speech 0%" and "  diarizing: finding speech 50%" in said
+    assert said.count("  diarizing: finding speech 100%") == 1 and sum("finding speech" in m for m in said) == 11
+    assert "  diarizing: counting speakers done" in said
+    assert [m for m in said if "fingerprinting" in m] == ["  diarizing: fingerprinting voices 1%", "  diarizing: fingerprinting voices 40%",
+                                                           "  diarizing: fingerprinting voices 100%"]
+
+
+def test_diarize_passes_the_progress_hook_to_pyannote(monkeypatch, tmp_path):
+    import numpy as np
+    seen = {}
+
+    class Turn:
+        start, end = 0.0, 1.0
+
+    class Diar:
+        def itertracks(self, yield_label=True):
+            return [(Turn(), None, "SPEAKER_00")]
+
+        def labels(self):
+            return ["SPEAKER_00"]
+
+    class FakePipeline:
+        def to(self, device):
+            return self
+
+        def __call__(self, wav, **kw):
+            seen.update(kw)
+            kw["hook"]("segmentation", None, None, 10, 10)
+            return Diar(), np.ones((1, 4))
+
+    fake_torch(monkeypatch)
+    sys.modules["torch"].set_num_threads = lambda n: None
+    sys.modules["torch"].device = lambda name: name
+    monkeypatch.setitem(sys.modules, "pyannote", types.SimpleNamespace())
+    monkeypatch.setitem(sys.modules, "pyannote.audio", types.SimpleNamespace(
+        Pipeline=types.SimpleNamespace(from_pretrained=lambda name: FakePipeline())))
+    said = []
+    turns, emb = pipeline.diarize(tmp_path / "a.wav", None, None, said.append, "cpu")
+    assert callable(seen["hook"]) and turns == [{"start": 0.0, "end": 1.0, "speaker": "SPEAKER_00"}] and "SPEAKER_00" in emb
+    assert "  diarizing: finding speech 100%" in said

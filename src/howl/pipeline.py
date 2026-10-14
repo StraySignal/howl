@@ -187,6 +187,33 @@ def transcribe_words(wav: Path, model_name: str, language: str | None, progress:
         _free_gpu()
 
 
+class DiarizationProgress:
+    """pyannote's `hook`: turns its per-step (completed, total) calls into a progress line every 10 per cent.
+
+    Its steps run in order (segmentation, speaker counting, embeddings, the final clustering); the two slow ones report
+    counts, the others call once when they are done.
+    """
+    LABELS = {"segmentation": "finding speech", "embeddings": "fingerprinting voices",
+              "speaker_counting": "counting speakers", "discrete_diarization": "assigning turns"}
+
+    def __init__(self, progress: Progress):
+        self.progress = progress
+        self._step: str | None = None
+        self._last = -1
+
+    def __call__(self, step_name, step_artifact=None, file=None, total=None, completed=None):
+        label = self.LABELS.get(step_name, step_name)
+        if step_name != self._step:
+            self._step, self._last = step_name, -1
+        if not total or completed is None:        # a step that reports once, when it finishes
+            self.progress(f"  diarizing: {label} done")
+            return
+        pct = int(100 * completed / total)
+        if pct // 10 > self._last // 10 or (completed >= total and self._last < 100):
+            self._last = 100 if completed >= total else pct
+            self.progress(f"  diarizing: {label} {self._last}%")
+
+
 def diarize(wav: Path, min_speakers: int | None, max_speakers: int | None, progress: Progress, device: str = "cpu"):
     """Run pyannote. Returns (turns, embeddings) where embeddings is {label: vector}.
 
@@ -209,7 +236,8 @@ def diarize(wav: Path, min_speakers: int | None, max_speakers: int | None, progr
         pipeline.to(torch.device(where))   # also moves it back to the CPU after a failed GPU run
         progress("diarizing" + (f" (on the {'Apple ' if where == 'mps' else ''}GPU)" if where != "cpu"
                                 else " (this is the slow part on CPU)"))
-        return pipeline(str(wav), return_embeddings=True, min_speakers=min_speakers, max_speakers=max_speakers)
+        return pipeline(str(wav), return_embeddings=True, min_speakers=min_speakers, max_speakers=max_speakers,
+                        hook=DiarizationProgress(progress))
 
     try:
         result = run_on(device)
