@@ -281,11 +281,42 @@ class Session:
             return "already that speaker"
         sec["speaker"] = label
         msg = f"moved to {self.display_name(label)}"
-        if not any(x["speaker"] == old for x in self.sections):
-            self.speakers.pop(old, None)
-            self.result["embeddings"].pop(old, None)
-            self.lib.unenroll_source(self._key(old))
-            msg += f"; {old} has no sections left and was removed"
+        msg += self._drop_if_empty(old)
+        self.save()
+        return msg
+
+    def _drop_if_empty(self, label: str) -> str:
+        """Remove a speaker (and its voice data and library samples) once it has no sections left. Returns a note."""
+        if any(x["speaker"] == label for x in self.sections):
+            return ""
+        self.speakers.pop(label, None)
+        self.result["embeddings"].pop(label, None)
+        self.lib.unenroll_source(self._key(label))
+        return f"; {label} has no sections left and was removed"
+
+    @_undoable("delete section")
+    def delete(self, index: int) -> str:
+        """Delete one section (a sentence or a joined block). The last section can't be deleted."""
+        if len(self.sections) <= 1:
+            return "can't delete the only section"
+        gone = self.sections.pop(index)
+        msg = "deleted the section" + self._drop_if_empty(gone["speaker"])
+        self.save()
+        return msg
+
+    @_undoable("delete turn")
+    def delete_turn(self, index: int) -> str:
+        """Delete a section and the same speaker's sections around it (their whole turn)."""
+        speaker = self.sections[index]["speaker"]
+        start, end = index, index
+        while start > 0 and self.sections[start - 1]["speaker"] == speaker:
+            start -= 1
+        while end + 1 < len(self.sections) and self.sections[end + 1]["speaker"] == speaker:
+            end += 1
+        if end - start + 1 >= len(self.sections):
+            return "can't delete every section"
+        del self.sections[start:end + 1]
+        msg = f"deleted {end - start + 1} section(s)" + self._drop_if_empty(speaker)
         self.save()
         return msg
 

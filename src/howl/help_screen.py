@@ -49,6 +49,7 @@ Press the letter shown next to an item, or move with the arrow keys and press **
 | **m** | Merge a speaker into another |
 | **e**, **g** | Edit the text, give the line to another speaker |
 | **j**, **J**, **u**, **T** | Join with next, join the whole turn, split, tidy everything |
+| **d**, **D** | Delete the line, delete the speaker's whole turn (Ctrl+Z brings it back) |
 | **Ctrl+Z**, **Ctrl+Y** | Undo, redo |
 | **E** | Export to a note |
 | **L** | Find the original recording |

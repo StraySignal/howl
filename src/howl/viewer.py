@@ -39,6 +39,8 @@ class ResultScreen(Screen):
         Binding("j", "join", "Join next"),
         Binding("J", "join_turn", "Join turn"),
         Binding("u", "split", "Split"),
+        Binding("d", "delete", "Delete section"),
+        Binding("D", "delete_turn", "Delete turn"),
         Binding("T", "tidy", "Tidy"),
         Binding("r", "rematch", "Re-match"),
         Binding("ctrl+z", "undo", "Undo"),
@@ -308,6 +310,18 @@ class ResultScreen(Screen):
 
     def action_split(self) -> None:
         self._join(self.session.split)
+
+    def _delete(self, method) -> None:
+        idx = self._need_section()
+        if idx is not None:
+            self.notify(method(idx) + " (Ctrl+Z undoes it)")
+            self.refresh_all(max(0, min(idx, len(self.session.sections) - 1)))
+
+    def action_delete(self) -> None:
+        self._delete(self.session.delete)
+
+    def action_delete_turn(self) -> None:
+        self._delete(self.session.delete_turn)
 
     def action_tidy(self) -> None:
         """Join every speaker's consecutive sections into blocks of up to N words (asks for N)."""
