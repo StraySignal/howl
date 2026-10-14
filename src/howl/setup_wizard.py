@@ -26,9 +26,9 @@ from .hardware import GPU_DEVICES, Hardware, Recommendation, describe, detect, r
 from .library import SpeakerLibrary
 from .profiles import ProfileError, build_profile, defaults, load_profiles, raw_profile, save_profile
 
-MODELS = ["tiny", "base", "small", "medium", "distil-large-v3", "large-v3-turbo", "large-v3"]
+MODELS = ["tiny", "base", "small", "medium", "distil-large-v3", "large-v3-turbo", "large-v3", "parakeet-tdt-0.6b-v3"]
 MODEL_SIZES = {"tiny": "75 MB", "base": "145 MB", "small": "465 MB", "medium": "1.5 GB", "distil-large-v3": "1.5 GB",
-               "large-v3-turbo": "1.6 GB", "large-v3": "3 GB"}
+               "large-v3-turbo": "1.6 GB", "large-v3": "3 GB", "parakeet-tdt-0.6b-v3": "2.5 GB"}
 OK, WARN, SKIP, FAIL = "ok", "warn", "skipped", "failed"
 
 

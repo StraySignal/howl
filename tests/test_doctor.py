@@ -4,7 +4,7 @@ import types
 
 import pytest
 
-from howl import pipeline
+from howl import models, pipeline
 from howl.cli import main
 from howl.config import ConfigError, config_path, effective, load_config, save_config
 from howl.doctor import FAIL, INFO, OK, WARN, install_source, reinstall_command, check_config, check_ffmpeg, check_huggingface, check_torch, install_hint, \
@@ -166,9 +166,9 @@ def test_resolve_device_apple_gpu(monkeypatch):
 
 
 def test_mlx_model_names():
-    assert pipeline.mlx_repo("large-v3-turbo") == "mlx-community/whisper-large-v3-turbo"
-    assert pipeline.mlx_repo("small") == "mlx-community/whisper-small-mlx"
-    assert pipeline.mlx_repo("someone/their-model") == "someone/their-model" and pipeline.mlx_repo("tiny.en") is None
+    assert models.mlx_repo("large-v3-turbo") == "mlx-community/whisper-large-v3-turbo"
+    assert models.mlx_repo("small") == "mlx-community/whisper-small-mlx"
+    assert models.mlx_repo("someone/their-model") == "someone/their-model" and models.mlx_repo("tiny.en") is None
 
 
 def test_apple_gpu_transcription_uses_mlx_and_falls_back_to_the_cpu(monkeypatch, tmp_path):

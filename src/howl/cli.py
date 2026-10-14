@@ -310,7 +310,7 @@ def main(argv: list[str] | None = None) -> int:
 
     t = sub.add_parser("transcribe", help="transcribe + diarize audio/video files")
     t.add_argument("files", nargs="+")
-    t.add_argument("--model", help="whisper model: tiny, base, small, medium, distil-large-v3, large-v3-turbo, large-v3 (default: your setting, else small)")
+    t.add_argument("--model", help="whisper model: tiny, base, small, medium, distil-large-v3, large-v3-turbo, large-v3, or parakeet-tdt-0.6b-v3 (Apple GPU only) (default: your setting, else small)")
     t.add_argument("--device", choices=["auto", "cpu", "cuda", "mps"], help="where to run (default: your setting, else auto = GPU if usable)")
     t.add_argument("--compute-type", choices=["auto", "int8", "int8_float16", "float16", "float32"], help="numeric precision (default: auto)")
     t.add_argument("--language", help="force language code, e.g. en (default: auto-detect)")
