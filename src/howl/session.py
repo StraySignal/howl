@@ -42,6 +42,8 @@ def apply_library(result: dict, lib: SpeakerLibrary, threshold: float = DEFAULT_
 
 HISTORY = 100  # undo steps kept per open result
 NEW_SPEAKER = "__new__"  # pass to Session.reassign to move a section to a brand-new speaker
+CROWD = "CROWD"          # the reserved "unimportant chatter" speaker: no name, no voice, never in the speaker library
+CROWD_MSG = "Crowd is for unimportant chatter: it has no name and no voice profile"
 
 
 def _undoable(description: str):
@@ -112,7 +114,7 @@ class Session:
             "label": label, "name": info.get("name"), "score": info.get("score"),
             "manual": bool(info.get("manual")), "turns": len(secs),
             "talk": sum(s["end"] - s["start"] for s in secs),
-            "has_voice": label in self.result.get("embeddings", {}),
+            "has_voice": label in self.result.get("embeddings", {}), "crowd": label == CROWD,
         }
 
     def media_path(self) -> Path | None:
@@ -164,6 +166,8 @@ class Session:
 
     @_undoable("name speaker")
     def rename(self, label: str, name: str) -> str:
+        if label == CROWD:
+            return CROWD_MSG
         """Name a speaker and enroll (or update) their voice sample in the library."""
         name = name.strip()
         if not name:
@@ -185,6 +189,8 @@ class Session:
     @_undoable("accept match")
     def accept(self, label: str) -> str:
         """Confirm an auto-match: keeps the name and adds this voice as a library sample."""
+        if label == CROWD:
+            return CROWD_MSG
         name = self.speakers[label].get("name")
         if not name:
             return f"{label} has no name to accept"
@@ -193,6 +199,8 @@ class Session:
     @_undoable("clear name")
     def clear_name(self, label: str) -> str:
         """Mark a speaker as unknown: drops their library sample and stops auto-matching them."""
+        if label == CROWD:
+            return CROWD_MSG
         self.lib.unenroll_source(self._key(label))
         self.speakers[label].update(name=None, score=None, manual=True)
         self.save()
@@ -218,11 +226,14 @@ class Session:
         """
         if src == dst:
             return "pick a different speaker"
+        if dst == CROWD:
+            self.ensure_crowd()
         if src not in self.speakers or dst not in self.speakers:
             raise KeyError(src if src not in self.speakers else dst)
         talk = {l: max(self.stats(l)["talk"], 1e-6) for l in (src, dst)}
         emb = self.result["embeddings"]
-        voices = [(np.asarray(emb[l], float), talk[l]) for l in (src, dst) if l in emb]
+        # the crowd has no voice: folding someone into it drops their voice, and folding it into someone adds none
+        voices = [] if CROWD in (src, dst) else [(np.asarray(emb[l], float), talk[l]) for l in (src, dst) if l in emb]
         for sec in self.sections:
             if sec["speaker"] == src:
                 sec["speaker"] = dst
@@ -235,7 +246,9 @@ class Session:
             total = sum(w for _, w in voices)
             emb[dst] = (sum(v / (np.linalg.norm(v) or 1.0) * w for v, w in voices) / total).tolist()
         note = ""
-        if not info_dst.get("name") and info_src.get("name"):
+        if src == CROWD:
+            pass                                                   # "Crowd" is not a name to hand on
+        elif not info_dst.get("name") and info_src.get("name"):
             info_dst.update(name=info_src["name"], score=info_src.get("score"), manual=info_src.get("manual", False))
         elif info_src.get("name") and info_src["name"] != info_dst.get("name"):
             note = f" (kept the name {info_dst['name']}, dropped {info_src['name']})"
@@ -254,6 +267,11 @@ class Session:
         label = f"SPEAKER_{n:02d}"
         self.speakers[label] = {"name": None, "score": None, "manual": False}
         return label
+
+    def ensure_crowd(self) -> str:
+        """Create the crowd speaker if it isn't there yet. It is marked manual, so library matching never touches it."""
+        self.speakers.setdefault(CROWD, {"name": "Crowd", "score": None, "manual": True, "crowd": True})
+        return CROWD
 
     @_undoable("edit text")
     def edit_text(self, index: int, text: str) -> str:
@@ -275,12 +293,14 @@ class Session:
         old = sec["speaker"]
         if label == NEW_SPEAKER:
             label = self.new_speaker()
+        elif label == CROWD:
+            self.ensure_crowd()
         if label not in self.speakers:
             raise KeyError(label)
         if old == label:
             return "already that speaker"
         sec["speaker"] = label
-        msg = f"moved to {self.display_name(label)}"
+        msg = f"moved to {self.display_name(label)}" + (" (not used for speaker profiles)" if label == CROWD else "")
         msg += self._drop_if_empty(old)
         self.save()
         return msg

@@ -124,7 +124,8 @@ def test_viewer_merge_dialog(result_file):
         await pilot.pause()
         assert isinstance(app.screen, ChoiceModal)
         opts = app.screen.query_one(OptionList)
-        assert opts.option_count == 2 and "SPEAKER_00" in str(opts.get_option_at_index(0).prompt)
+        assert opts.option_count == 3 and "SPEAKER_00" in str(opts.get_option_at_index(0).prompt)
+        assert opts.get_option_at_index(2).id == "CROWD"      # the last choice folds the speaker into the crowd
         await pilot.press("enter")                   # first option = SPEAKER_00
         await pilot.pause()
         assert isinstance(app.screen, ResultScreen)

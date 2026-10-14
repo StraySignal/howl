@@ -38,7 +38,8 @@ def summarise(path: str) -> Summary:
         ends = [u["end"] for u in data["utterances"]]
     except (OSError, ValueError, KeyError, TypeError):
         return Summary()
-    return Summary(sum(1 for s in speakers.values() if s.get("name")), len(speakers), max(ends, default=0.0), True)
+    people = [s for s in speakers.values() if not s.get("crowd")]          # the crowd isn't a person to name
+    return Summary(sum(1 for s in people if s.get("name")), len(people), max(ends, default=0.0), True)
 
 
 class HistoryScreen(Screen):

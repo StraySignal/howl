@@ -23,7 +23,7 @@ Everything you do is **saved immediately** to the `.json`, and the `.md`/`.srt` 
 | Key | What it does |
 |---|---|
 | **e** | Edit the highlighted line's text |
-| **g** | Give the line to a different speaker (or a new one) |
+| **g** | Give the line to a different speaker (or a new one, or the **crowd**) |
 | **j** | Join the line with the next one (same speaker only) |
 | **J** | Join the speaker's whole run of consecutive lines |
 | **u** | Split a joined line back into sentences |
@@ -53,6 +53,7 @@ This is the fix for the common boundary glitch where the first word of someone's
 - **J** joins the highlighted line with every following line by the same speaker, until someone else speaks. That's one whole turn.
 - A joined line shows the **first sentence's timecode** and all the text. Repeat to build bigger blocks.
 - **u** splits a joined line back into its sentences, with their original times. Nothing is lost by joining.
+- **Crowd.** For chatter that doesn't matter to the meeting (side conversations, people talking over each other, a room before it starts), press **g** and choose **(crowd: unimportant chatter)**, or press **m** on a whole speaker and merge them into it. The lines show up as "Crowd". The crowd is not a person: it can't be named, it has no voice, it never goes into the speaker library or matches anyone, and it is never added to a note's `people` list. It is created when you first use it and disappears when it has no lines left. Give a line to someone else with **g** to take it back out. **Ctrl+Z** undoes any of this.
 - **d** deletes the highlighted line (a sentence or a joined block), and **D** deletes that speaker's whole turn: the highlighted line plus the same speaker's lines on either side of it. Use it for hallucinated text, small talk you don't want in the notes, or a stretch of someone else's call. **Ctrl+Z** brings it back. A speaker left with no lines is removed from the speaker list, and their voice samples leave the library, just as when you give away their last line. The last remaining line can't be deleted.
 
 ## Tidy everything at once

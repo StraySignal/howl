@@ -52,6 +52,7 @@ Press the letter shown next to an item, or move with the arrow keys and press **
 | **e**, **g** | Edit the text, give the line to another speaker |
 | **j**, **J**, **u**, **T** | Join with next, join the whole turn, split, tidy everything |
 | **d**, **D** | Delete the line, delete the speaker's whole turn (Ctrl+Z brings it back) |
+| **g**, **m** | ...and pick **crowd** to mark chatter as unimportant: it has no voice profile and is never linked as a person |
 | **Ctrl+Z**, **Ctrl+Y** | Undo, redo |
 | **E** | Export to a note |
 | **L** | Find the original recording |
