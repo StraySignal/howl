@@ -53,6 +53,10 @@ Input.-titled, Input.-titled:focus, Select.-titled {{
     height: 2; border-top: wide {INK}; border-title-color: {ASH}; border-title-background: {INK}; border-title-style: none;
 }}
 Input.-titled:focus, Select.-titled:focus-within, Select.-titled:focus {{ border-title-color: {VOICE}; }}
+/* the bar belongs to the outer box here, so that captions line up over text boxes and drop-downs alike */
+Select.-titled {{ border-left: outer {DIM}; background: {SMOKE}; }}
+Select.-titled:focus, Select.-titled.-expanded {{ border-left: outer {VOICE}; background: {VOICE_DARK}; }}
+Select.-titled > SelectCurrent, Select.-titled:focus > SelectCurrent, Select.-titled.-expanded > SelectCurrent {{ border: none; }}
 
 Button, Button.-primary, Button.-error, Button:hover, Button.-active {{
     height: 1; min-width: 5; border: none; padding: 0 1; line-pad: 1; background: {BONE}; color: {INK}; text-style: bold; tint: transparent;
