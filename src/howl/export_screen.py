@@ -16,9 +16,11 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
 from textual.suggester import SuggestFromList
-from textual.widgets import Button, Checkbox, Header, Input, Select, Static
+from textual.widgets import Button, Checkbox, Input, Select, Static
 
+from .draw import AMBER, HOT
 from .footer import WrapFooter
+from .look import Plate, caption
 from .export import ExportError, ExportPlan, available_headings, execute, known_titles, plan_export, recording_time
 from .profile_editor import ProfileEditor
 from .profiles import ProfileError, init_example, load_profiles, profiles_path
@@ -31,8 +33,10 @@ class ExportScreen(Screen):
     BINDINGS = [Binding("escape", "cancel", "Back"), Binding("ctrl+s", "export", "Export")]
     CSS = """
     #row1, #row2, #row3, #buttons { height: auto; }
-    #row1 > *, #row2 > *, #row3 > * { width: 1fr; }
-    #preview-box { height: 1fr; border: round $primary; margin: 0 1; }
+    #row1, #row2, #row3 { margin: 0 1 1 1; }
+    #row1 > *, #row2 > *, #row3 > * { width: 1fr; margin-right: 2; }
+    #row3 > Checkbox { margin-top: 1; }
+    #preview-box { height: 1fr; margin: 0 1; }
     #msg { margin: 1 2; }
     #buttons { margin: 0 1; }
     #buttons Button { margin-right: 2; }
@@ -59,7 +63,7 @@ class ExportScreen(Screen):
     # ---- layout --------------------------------------------------------------------
 
     def compose(self) -> ComposeResult:
-        yield Header()
+        yield Plate("EXPORT")
         if not self.profiles:
             path = profiles_path()
             has_content = path.exists() and bool(path.read_text().strip())
@@ -87,7 +91,7 @@ class ExportScreen(Screen):
             yield Checkbox("Add speakers to people", value=False, id="people")
             yield Select([("embed before transcript", "before"), ("embed after transcript", "after")],
                          value="before", allow_blank=False, id="position")
-        with VerticalScroll(id="preview-box"):
+        with VerticalScroll(id="preview-box", classes="boxed"):
             yield Static("", id="preview")
         with Horizontal(id="buttons"):
             yield Button("Export", variant="primary", id="export", disabled=True)
@@ -102,7 +106,7 @@ class ExportScreen(Screen):
             return
         for wid, title in (("profile", "Profile"), ("title", "Title"), ("date", "Date (YYYY-MM-DD)"),
                            ("heading", "Under heading"), ("placement", "Placement"), ("position", "Audio embed")):
-            self.query_one(f"#{wid}").border_title = title
+            caption(self.query_one(f"#{wid}"), title)
         self.query_one("#preview-box").border_title = "Preview"
         self.apply_profile_defaults()
         self.query_one("#title", Input).focus()
@@ -176,9 +180,9 @@ class ExportScreen(Screen):
     def render_plan(self) -> Text:
         out = Text()
         if self.notice:
-            out.append(f"{self.notice}\n\n", style="bold red")
+            out.append(f"{self.notice}\n\n", style=f"bold {HOT}")
         if self.plan is None:
-            out.append(self.error, style="bold red")
+            out.append(self.error, style=f"bold {HOT}")
             return out
         p = self.plan
         verb = {"create": "Create", "inject": "Add the transcript to", "replace": "Replace the earlier transcript in"}[p.action]
@@ -195,7 +199,7 @@ class ExportScreen(Screen):
             out.append("People\n", style="bold")
             out.append(f"  + {', '.join(p.people_added)}\n")
         for w in p.warnings:
-            out.append(f"! {w}\n", style="yellow")
+            out.append(f"! {w}\n", style=AMBER)
         out.append("\nBlock\n", style="bold")
         for line in p.block[:14]:
             out.append(f"  {line[:150]}\n", style="dim")

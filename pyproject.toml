@@ -10,7 +10,7 @@ dependencies = [
     "soundfile",
     # pyannote.audio 3.x passes use_auth_token=, removed in huggingface_hub 1.0
     "huggingface_hub>=0.25,<1.0",
-    "textual>=0.80",
+    "textual>=8.2",
     "tomlkit>=0.15.1",
 ]
 

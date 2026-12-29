@@ -12,10 +12,12 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal
 from textual.screen import Screen
-from textual.widgets import DataTable, Header, OptionList
+from textual.widgets import DataTable, OptionList
 from textual.widgets.option_list import Option
 
+from .draw import ASH, SPEAKERS
 from .footer import WrapFooter
+from .look import Plate
 from .browser import BrowserScreen
 from .formats import _ts
 from .jobqueue import MEDIA_EXTENSIONS
@@ -23,8 +25,7 @@ from .modals import ChoiceModal, InputModal, NameModal
 from .player import Player
 from .session import CROWD, NEW_SPEAKER, Session
 
-# Distinct, readable on dark and light terminals.
-PALETTE = ["cyan", "magenta", "yellow", "green", "blue", "red", "bright_cyan", "bright_magenta"]
+PALETTE = SPEAKERS      # one colour per speaker: the only colours on this screen besides the cursor
 
 
 class ResultScreen(Screen):
@@ -54,8 +55,12 @@ class ResultScreen(Screen):
         Binding("escape", "back", "Back"),
     ]
     CSS = """
-    #speakers { width: 44; border: round $primary; }
-    #sections { width: 1fr; border: round $primary; }
+    #speakers { width: 44; margin-left: 1; border-top: solid $border-blurred; border-title-color: $text-muted; }
+    #sections { width: 1fr; border: none; border-top: solid $border-blurred; border-title-color: $text-muted; margin: 0 1; }
+    #sections:focus > .option-list--option-highlighted { background: $block-cursor-blurred-background; color: $foreground; text-style: none; }
+    ResultScreen WrapFooter, ResultScreen FooterKey { background: #121211; }
+    ResultScreen FooterKey .footer-key--key { background: #33332f; color: $foreground; }
+    ResultScreen FooterKey .footer-key--description { background: #121211; color: $text-muted; }
     """
 
     def __init__(self, session: Session, player: Player | None = None):
@@ -66,14 +71,15 @@ class ResultScreen(Screen):
         self.playing = False
 
     def compose(self) -> ComposeResult:
-        yield Header()
+        yield Plate("VIEWER", quiet=True)
         with Horizontal():
-            yield DataTable(id="speakers", cursor_type="row", zebra_stripes=True)
+            yield DataTable(id="speakers", cursor_foreground_priority="renderable", cursor_type="row", zebra_stripes=True)
             yield OptionList(id="sections")
         yield WrapFooter()
 
     def on_mount(self) -> None:
         table = self.query_one("#speakers", DataTable)
+        table.border_title = "Speakers"
         table.add_columns("Speaker", "Name", "Match", "Talk", "Turns")
         self.refresh_speakers()
         self.refresh_sections()
@@ -117,7 +123,7 @@ class ResultScreen(Screen):
             if self.filter_label and sec["speaker"] != self.filter_label:
                 continue
             line = Text()
-            line.append(f"{_ts(sec['start'])} ", style="dim")
+            line.append(f"{_ts(sec['start'])} ", style=ASH)
             line.append(f"{self.session.display_name(sec['speaker'])}: ", style=f"bold {self.color(sec['speaker'])}")
             line.append(sec["text"])
             options.append(Option(line, id=str(i)))

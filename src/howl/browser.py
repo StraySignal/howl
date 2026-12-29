@@ -22,6 +22,7 @@ from textual.screen import ModalScreen
 from textual.widgets import OptionList, Static
 from textual.widgets.option_list import Option
 
+from .draw import HOT, VOICE
 from .footer import WrapFooter
 
 
@@ -97,12 +98,13 @@ class BrowserScreen(ModalScreen):
     ]
     CSS = """
     BrowserScreen { align: center middle; }
-    #browser { width: 96%; height: 92%; border: round $primary; background: $surface; }
+    #browser { width: 96%; height: 92%; border: none; border-top: outer $primary; background: $background; }
     #where { height: 1; padding: 0 1; text-style: bold; }
     #cols { height: 1fr; }
-    #left { width: 1fr; height: 100%; border: round $panel; }
-    #mid { width: 2fr; height: 100%; border: round $primary; }
-    #right { width: 2fr; height: 100%; border: round $panel; }
+    #left, #mid, #right { border: none; border-top: solid $border-blurred; border-title-color: $text-muted; }
+    #left { width: 1fr; height: 100%; }
+    #mid { width: 2fr; height: 100%; margin: 0 2; border-top: solid $primary; border-title-color: $primary; }
+    #right { width: 2fr; height: 100%; }
     #hint { height: 1; padding: 0 1; color: $text-muted; }
     """
 
@@ -143,14 +145,14 @@ class BrowserScreen(ModalScreen):
 
     def _label(self, entry: Entry, marked: bool = False) -> Text:
         t = Text()
-        t.append("● " if marked else "  ", style="bold green")
-        t.append(entry.path.name + ("/" if entry.is_dir else ""), style="bold cyan" if entry.is_dir else "")
+        t.append("● " if marked else "  ", style=f"bold {VOICE}")
+        t.append(entry.path.name + ("/" if entry.is_dir else ""), style="bold" if entry.is_dir else "")
         return t
 
     def _fill(self, widget: OptionList, entries: list[Entry] | None, *, marks: bool = False, highlight: Path | None = None) -> None:
         widget.clear_options()
         if entries is None:
-            widget.add_option(Option(Text("  (can't read this folder)", style="red"), disabled=True))
+            widget.add_option(Option(Text("  (can't read this folder)", style=HOT), disabled=True))
             return
         if not entries:
             widget.add_option(Option(Text("  (empty)", style="dim"), disabled=True))

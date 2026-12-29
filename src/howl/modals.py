@@ -19,7 +19,7 @@ class InputModal(ModalScreen[str | None]):
     BINDINGS = [("escape", "cancel", "Cancel")]
     CSS = """
     InputModal { align: center middle; }
-    #dialog { width: 80; max-width: 95%; height: auto; border: round $primary; background: $surface; padding: 1 2; }
+    #dialog { width: 80; max-width: 95%; height: auto; }
     #dialog Horizontal { height: auto; margin-top: 1; }
     #dialog Button { margin-right: 2; }
     """
@@ -29,8 +29,8 @@ class InputModal(ModalScreen[str | None]):
         self.prompt, self.value, self.known_names, self.hint = prompt, value, known_names or [], hint
 
     def compose(self) -> ComposeResult:
-        with Vertical(id="dialog"):
-            yield Label(self.prompt)
+        with Vertical(id="dialog", classes="pop-up"):
+            yield Label(self.prompt, classes="question")
             yield Input(value=self.value, id="name",
                         suggester=SuggestFromList(self.known_names, case_sensitive=False) if self.known_names else None)
             if self.hint:
@@ -60,7 +60,7 @@ class ChoiceModal(ModalScreen[str | None]):
     BINDINGS = [("escape", "cancel", "Cancel")]
     CSS = """
     ChoiceModal { align: center middle; }
-    #choice-dialog { width: 64; height: auto; max-height: 80%; border: round $primary; background: $surface; padding: 1 2; }
+    #choice-dialog { width: 64; height: auto; max-height: 80%; }
     #choice-dialog OptionList { height: auto; max-height: 16; margin-top: 1; }
     """
 
@@ -69,8 +69,8 @@ class ChoiceModal(ModalScreen[str | None]):
         self.prompt, self.options = prompt, options  # options: (shown text, value)
 
     def compose(self) -> ComposeResult:
-        with Vertical(id="choice-dialog"):
-            yield Label(self.prompt)
+        with Vertical(id="choice-dialog", classes="pop-up"):
+            yield Label(self.prompt, classes="question")
             yield OptionList(*[Option(text, id=value) for text, value in self.options])
 
     def on_mount(self) -> None:

@@ -10,7 +10,7 @@ from textual.containers import HorizontalGroup
 from textual.widgets import Footer
 from textual.widgets._footer import FooterKey
 
-SLOT_EXTRA = 3   # a FooterKey is " key " + "description " : its two padded labels add this much to the text lengths
+SLOT_EXTRA = 4   # a FooterKey is " key " + " description " : its two padded labels add this much to the text lengths
 
 
 def pack_rows(widths: list[int], available: int) -> list[list[int]]:

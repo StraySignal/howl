@@ -14,9 +14,11 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Grid, Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
-from textual.widgets import Button, Checkbox, Header, Input, Label, Select, Static
+from textual.widgets import Button, Checkbox, Input, Label, Select, Static
 
+from .draw import AMBER, HOT, VOICE
 from .footer import WrapFooter
+from .look import Plate
 from .export import ExportError, note_path_for
 from .browser import BrowserScreen
 from .modals import ChoiceModal
@@ -60,7 +62,7 @@ class ProfileEditor(Screen):
     BINDINGS = [Binding("escape", "cancel", "Back"), Binding("ctrl+s", "save", "Save")]
     CSS = """
     #form { height: 1fr; padding: 0 1; }
-    #grid { grid-size: 2; grid-gutter: 0 2; height: auto; }
+    #grid { grid-size: 2; grid-gutter: 1 2; height: auto; }
     #grid > Vertical { height: auto; }
     #help { height: auto; margin-bottom: 1; }
     #name-row { height: auto; margin-bottom: 1; }
@@ -91,7 +93,7 @@ class ProfileEditor(Screen):
         self.error = ""
 
     def compose(self) -> ComposeResult:
-        yield Header()
+        yield Plate("PROFILE")
         with VerticalScroll(id="form"):
             yield Static(Text(HELP, style="dim"), id="help")
             with Vertical(id="name-row"):
@@ -160,12 +162,12 @@ class ProfileEditor(Screen):
             if template is not None:
                 found = template.is_file()
                 status.append("Template: ", style="bold")
-                status.append(f"{template}  " + ("(found)" if found else "(NOT FOUND)"), style="green" if found else "yellow")
+                status.append(f"{template}  " + ("(found)" if found else "(NOT FOUND)"), style=VOICE if found else AMBER)
             if not profile.root.is_dir():
-                status.append(f"\n! folder {profile.root} doesn't exist yet", style="yellow")
+                status.append(f"\n! folder {profile.root} doesn't exist yet", style=AMBER)
         except (ProfileError, ExportError, KeyError, ValueError) as e:
             self.error = str(e)
-            status = Text(self.error, style="bold red")
+            status = Text(self.error, style=f"bold {HOT}")
         self.query_one("#status", Static).update(status)
         self.query_one("#save", Button).disabled = bool(self.error)
 

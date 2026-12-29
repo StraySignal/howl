@@ -11,7 +11,7 @@ from pathlib import Path
 from textual.app import App
 from textual.binding import Binding
 
-from . import history
+from . import history, look
 from .jobqueue import DEFAULT_FORMATS, DONE, QUEUED, RUNNING, Job, JobQueue
 from .menu_screen import MenuScreen
 from .modals import ChoiceModal
@@ -19,10 +19,12 @@ from .queue_screen import QueueScreen
 from .uiutil import (EXPORT_STYLE, MODELS, STATUS_STYLE, PathSuggester, build_command, default_model,  # noqa: F401  (re-exported)
                      fmt_elapsed)
 from .viewer import open_result
+from .waveform import Reader
 
 
 class HowlApp(App):
     TITLE = "howl"
+    CSS = look.CSS
     BINDINGS = [Binding("ctrl+q", "quit", "Quit", show=False)]   # still works, but the footer doesn't advertise it
     ENABLE_COMMAND_PALETTE = False                                # Textual's Ctrl+P palette: no use here, and it clashes with the UI
 
@@ -33,11 +35,15 @@ class HowlApp(App):
         self._initial = input_path
         self._media = media  # original recording for playback, if it isn't where the result says
         self._start = start
+        self.waves: dict[int, list[int]] = {}      # job id -> how loud its recording is, for drawing it
+        self._reader = Reader()
         self.listeners: list = []   # screens that want to hear about queue changes (they register themselves)
         # the command is looked up at call time so tests can swap build_command
         self.queue = JobQueue(self._command, on_change=self._job_changed, on_log=self._job_log, after=self._after_job)
 
     def on_mount(self) -> None:
+        self.register_theme(look.THEME)
+        self.theme = "howl"
         self.push_screen(MenuScreen())
         initial = self._initial
         if initial and initial.lower().endswith(".json"):
@@ -45,7 +51,12 @@ class HowlApp(App):
         elif self._start == "queue" or initial:
             self.push_screen(QueueScreen(prefill=initial))          # `howl tui ~/recordings`
 
+    def on_resize(self, event) -> None:
+        self.set_class(event.size.height < look.SHORT, "short")
+        self.set_class(event.size.height < look.TINY, "tiny")
+
     def on_unmount(self) -> None:
+        self._reader.stop()
         self.queue.stop()  # quitting mid-run must not leave a transcription running in the background
 
     def _command(self, job: Job) -> list[str]:
@@ -100,7 +111,19 @@ class HowlApp(App):
 
     # ---- the queue talks to whichever screens are listening ---------------------------
 
+    def _read_wave(self, job: Job) -> None:
+        """Fetch the shape of the recording that just started, for the screens to draw."""
+        async def work() -> None:
+            self.waves[job.id] = await self._reader.read(job.src)
+            if self.waves[job.id]:
+                self._job_changed(job)
+
+        self.waves[job.id] = []
+        self.run_worker(work(), group="wave", exclusive=True, exit_on_error=False)
+
     def _job_changed(self, job: Job) -> None:
+        if job.status == RUNNING and job.id not in self.waves:
+            self._read_wave(job)
         for screen in list(self.listeners):
             screen.job_changed(job)
 

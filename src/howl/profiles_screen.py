@@ -6,9 +6,11 @@ from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.screen import Screen
-from textual.widgets import DataTable, Header, Static
+from textual.widgets import DataTable, Static
 
+from .draw import HOT
 from .footer import WrapFooter
+from .look import Plate
 from .modals import ChoiceModal
 from .paths import tilde
 from .profile_editor import ProfileEditor
@@ -30,8 +32,8 @@ class ProfilesScreen(Screen):
     """
 
     def compose(self) -> ComposeResult:
-        yield Header()
-        yield DataTable(id="profiles", cursor_type="row", zebra_stripes=True)
+        yield Plate("PROFILES")
+        yield DataTable(id="profiles", cursor_foreground_priority="renderable", cursor_type="row", zebra_stripes=True)
         yield Static("", id="error")
         yield Static("", id="hint")
         yield WrapFooter()
@@ -58,14 +60,14 @@ class ProfilesScreen(Screen):
         try:
             good, bad = load_profiles_lenient()
         except ProfileError as e:      # not even valid TOML: nothing to list, but say exactly what's wrong
-            self.query_one("#error", Static).update(Text(str(e), style="bold red"))
+            self.query_one("#error", Static).update(Text(str(e), style=f"bold {HOT}"))
             self.query_one("#hint", Static).update(f"Fix the file by hand ({profiles_path()}) and come back.")
             return
         for name, p in good.items():
             table.add_row(name, tilde(p.root), p.note_path, p.mode, p.template or "-",
                           f"{p.audio_format} {p.audio_bitrate}" if p.audio else "off", key=name)
         for name, problem in bad.items():     # a broken profile stays listed, so it can be opened and fixed or deleted
-            table.add_row(Text(name, style="bold red"), Text("(invalid)", style="red"), Text(problem[:70], style="red"),
+            table.add_row(Text(name, style=f"bold {HOT}"), Text("(invalid)", style=HOT), Text(problem[:70], style=HOT),
                           "", "", "", key=name)
         if keep and keep in table.rows:
             table.move_cursor(row=table.get_row_index(keep))

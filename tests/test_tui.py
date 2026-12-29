@@ -101,7 +101,7 @@ def test_added_file_runs_and_streams_into_the_table_and_log(tmp_path, monkeypatc
             await add(app, pilot, src)
             assert app.screen.query_one("#input", Input).value == ""                # cleared, ready for the next one
             await finish(app, pilot)
-            assert cell(app, 1, "status").plain == "done" and cell(app, 1, "file") == "a.wav"
+            assert cell(app, 1, "status").plain.strip() == "DONE" and cell(app, 1, "file") == "a.wav"
             assert log_lines(app) == ["== a.wav", "wrote /out/a.wav.json (+md)"]
             assert "1 done" in app.screen.sub_title
             assert not app.screen.query_one("#view", Button).disabled and app.screen.query_one("#cancel", Button).disabled

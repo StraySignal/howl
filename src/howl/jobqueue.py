@@ -13,6 +13,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Awaitable, Callable
 
+from .progress import Progress
+
 MEDIA_EXTENSIONS = frozenset({".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v", ".m4a", ".mp3", ".wav", ".flac", ".ogg", ".opus", ".aac"})
 DEFAULT_FORMATS = "md,srt"
 _WROTE = re.compile(r"wrote (.+\.json) ")  # the CLI's final line names the result file
@@ -39,6 +41,7 @@ class Job:
     formats: str = DEFAULT_FORMATS    # which readable files to write besides the .json, e.g. "md,srt" ("" = just the json)
     min_speakers: int | None = None
     max_speakers: int | None = None
+    progress: Progress = field(default_factory=Progress)      # how far it has got, from its log lines
 
     @property
     def elapsed(self) -> float:
@@ -131,6 +134,7 @@ class JobQueue:
                 line = raw.decode(errors="replace").rstrip()
                 if line:
                     job.log.append(line)
+                    job.progress.feed(line)
                     self.on_log(job, line)
                     if m := _WROTE.match(line):
                         job.result = Path(m.group(1))

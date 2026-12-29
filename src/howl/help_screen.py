@@ -5,9 +5,10 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import VerticalScroll
 from textual.screen import Screen
-from textual.widgets import Header, Markdown
+from textual.widgets import Markdown
 
 from .footer import WrapFooter
+from .look import Plate
 
 HELP = """\
 # Howl: keys and where to look
@@ -68,7 +69,7 @@ class HelpScreen(Screen):
     BINDINGS = [Binding("escape", "back", "Back")]
 
     def compose(self) -> ComposeResult:
-        yield Header()
+        yield Plate("HELP")
         with VerticalScroll():
             yield Markdown(HELP)
         yield WrapFooter()

@@ -15,7 +15,8 @@ from textual.widgets.option_list import Option
 from .footer import WrapFooter
 from .browser import BrowserScreen
 from .jobqueue import DONE, FAILED, QUEUED, RUNNING
-from .logo import render_logo
+from .draw import ASH, BONE, INK, VOICE
+from .logo import Masthead
 
 
 @dataclass(frozen=True)
@@ -49,43 +50,42 @@ def run_setup_wizard() -> int:
     return code
 
 
-WIDTH = 72
+WIDTH = 76
 BLURB_MAX = WIDTH - 34   # what fits after the key and label columns
 
 
 class MenuScreen(Screen):
     CSS = """
-    MenuScreen { align: center top; }
-    #center { width: 100%; height: 100%; align: center top; }
-    #logo { width: 100%; height: auto; text-align: center; margin-top: 1; }
-    #menu { width: 74; height: auto; max-height: 16; margin-top: 1; background: transparent; border: none; }
-    #hint { width: 100%; text-align: center; color: $text-muted; margin-top: 1; }
+    #logo { width: 100%; height: 13; margin: 1 2; }
+    #menu { width: 100%; height: auto; max-height: 16; margin: 0 2; }
+    #hint { width: 100%; color: $text-muted; margin: 1 2; }
     """
 
     def compose(self) -> ComposeResult:
         with Vertical(id="center"):
-            yield Static(render_logo(), id="logo")
+            yield Masthead(id="logo")
             yield OptionList(id="menu")
             yield Static("", id="hint")
         yield WrapFooter()
 
     def on_mount(self) -> None:
         self.app.listeners.append(self)
-        self.fit_to_height()
         self.rebuild()
         self.query_one("#menu", OptionList).focus()
+
+    def on_screen_resume(self) -> None:
+        self.show_job()
 
     def on_unmount(self) -> None:
         if self in self.app.listeners:
             self.app.listeners.remove(self)
 
-    def on_resize(self, event: events.Resize) -> None:
-        self.fit_to_height()
-
-    def fit_to_height(self) -> None:
-        """Short terminals get the logo without the stars and tagline, so the whole menu still fits."""
-        compact = self.size.height and self.size.height < 12 + len(ITEMS) + 6
-        self.query_one("#logo", Static).update(render_logo(compact=bool(compact)))
+    def show_job(self) -> None:
+        """The title art: the recording being transcribed now, else the last one of this session."""
+        jobs = self.app.queue.jobs
+        job = self.app.queue.current or next((j for j in reversed(jobs) if j.started), None)
+        self.query_one(Masthead).show_queue(job, self.app.waves.get(job.id, []) if job else [],
+                                            sum(j.status == QUEUED for j in jobs), sum(j.status == DONE for j in jobs))
 
     # ---- the list ------------------------------------------------------------------
 
@@ -94,29 +94,41 @@ class MenuScreen(Screen):
         parts = [f"{n} {s}" for s, n in ((s, sum(j.status == s for j in jobs)) for s in (RUNNING, QUEUED, DONE, FAILED)) if n]
         return ", ".join(parts)
 
-    def line(self, item: MenuItem) -> Text:
-        blurb = item.blurb
+    def line(self, item: MenuItem, chosen: bool = False) -> Text:
+        blurb, live = item.blurb, False
         if item.action == "queue" and (summary := self.queue_summary()):
-            blurb = f"{summary}"
+            blurb, live = summary, True
         t = Text()
-        t.append(f" {item.key} ", style="bold black on #7f86ff")
+        t.append(f" {item.key} ", style=f"bold {INK} on {BONE}")
         t.append(f"  {item.label:<26}", style="bold")
-        t.append(blurb[:BLURB_MAX], style="dim")
+        t.append(blurb[:BLURB_MAX], style=INK if chosen else VOICE if live else ASH)
         return t
 
     def rebuild(self) -> None:
         menu = self.query_one("#menu", OptionList)
         keep = menu.highlighted
+        chosen = keep if keep is not None else 0
         menu.clear_options()
-        menu.add_options([Option(self.line(i), id=i.action) for i in ITEMS])
-        menu.highlighted = keep if keep is not None else 0
-        self.query_one("#hint", Static).update("↑↓ move   Enter choose   or press the letter")
+        menu.add_options([Option(self.line(item, i == chosen), id=item.action) for i, item in enumerate(ITEMS)])
+        menu.highlighted = self._chosen_line = chosen
+        caps = f"bold {INK} on {BONE}"
+        self.query_one("#hint", Static).update(Text.assemble(
+            (" ↑↓ ", caps), " move   ", (" enter ", caps), " choose   ", (" letter ", caps), " jump"))
+
+    @on(OptionList.OptionHighlighted, "#menu")
+    def _moved(self, event: OptionList.OptionHighlighted) -> None:
+        """Dark text on the violet bar, light text everywhere else."""
+        for i in {self._chosen_line, event.option_index}:
+            event.option_list.replace_option_prompt_at_index(i, self.line(ITEMS[i], i == event.option_index))
+        self._chosen_line = event.option_index
 
     def job_changed(self, job) -> None:   # called by the app when a queued transcription changes
         self.rebuild()
+        self.show_job()
 
     def job_log(self, job, line) -> None:
-        pass
+        if self.is_current:
+            self.show_job()
 
     # ---- choosing ------------------------------------------------------------------
 

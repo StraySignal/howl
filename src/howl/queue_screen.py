@@ -15,9 +15,10 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.css.query import NoMatches
 from textual.screen import Screen
-from textual.widgets import Button, DataTable, Header, Input, Label, RichLog, Select
+from textual.widgets import Button, DataTable, Input, Label, RichLog, Select
 
 from .footer import WrapFooter
+from .look import Plate, Wave, caption, tag
 from .batch import BatchItem, BatchScreen
 from .browser import BrowserScreen
 from .jobqueue import DONE, FAILED, MEDIA_EXTENSIONS, QUEUED, RUNNING, Job, media_files
@@ -28,14 +29,17 @@ class QueueScreen(Screen):
     BINDINGS = [Binding("escape", "back", "Menu")]
     CSS = """
     #top { height: auto; padding: 0 1; }
+    #wave { height: 3; margin: 0 2 1 2; }
     #row1, #row2, #buttons { height: auto; }
+    #row1 { margin-bottom: 1; }
     #row1 > Input { width: 1fr; }
-    #row1 > Button { width: 5; min-width: 5; margin-right: 1; }
+    #row1 > Button { width: 5; min-width: 5; margin: 1 2 0 1; }
     #row2 > * { width: 1fr; }
-    #row2 > Button { width: auto; min-width: 20; }
+    #row2 > * { margin-right: 2; }
+    #row2 > Button { width: auto; min-width: 20; margin-top: 1; }
     #error { color: $error; height: auto; padding: 0 2; }
-    #jobs { height: 8; margin: 0 1; }
-    #log { height: 1fr; border: round $primary; margin: 0 1; }
+    #jobs { height: 7; margin: 1 1 0 1; }
+    #log { height: 1fr; margin: 0 1; }
     #buttons { margin: 0 1; }
     #buttons Button { margin-right: 2; }
     """
@@ -52,7 +56,8 @@ class QueueScreen(Screen):
     # ---- layout --------------------------------------------------------------------
 
     def compose(self) -> ComposeResult:
-        yield Header()
+        yield Plate("QUEUE")
+        yield Wave(id="wave")
         with Vertical(id="top"):
             with Horizontal(id="row1"):
                 yield Input(value=self._prefill, placeholder="~/recordings/meeting.mp4 (or a folder of recordings)",
@@ -67,8 +72,8 @@ class QueueScreen(Screen):
                 yield Input(placeholder="auto-detect", id="language")
                 yield Button("Add to queue", variant="primary", id="add")
         yield Label("", id="error")
-        yield DataTable(id="jobs", cursor_type="row", zebra_stripes=True)
-        yield RichLog(id="log", wrap=True, markup=False, highlight=False)
+        yield DataTable(id="jobs", cursor_foreground_priority="renderable", cursor_type="row", zebra_stripes=True)
+        yield RichLog(id="log", classes="boxed", wrap=True, markup=False, highlight=False)
         with Horizontal(id="buttons"):
             yield Button("Cancel current", variant="error", id="cancel", disabled=True)
             yield Button("View result", variant="primary", id="view", disabled=True)
@@ -79,10 +84,10 @@ class QueueScreen(Screen):
     def on_mount(self) -> None:
         for wid, title in (("input", "File or folder"), ("output", "Output folder"), ("model", "Whisper model"),
                            ("language", "Language")):
-            self.query_one(f"#{wid}").border_title = title
+            caption(self.query_one(f"#{wid}"), title)
         self.query_one("#log").border_title = "Log"
         table = self.query_one("#jobs", DataTable)
-        for key, label in (("n", "#"), ("file", "File"), ("model", "Model"), ("status", "Status"), ("export", "Export"),
+        for key, label in (("status", "Status"), ("n", "#"), ("file", "File"), ("model", "Model"), ("export", "Export"),
                            ("time", "Time")):
             table.add_column(label, key=key)
         for job in self.queue.jobs:              # whatever is already queued or finished while we were elsewhere
@@ -199,7 +204,7 @@ class QueueScreen(Screen):
 
     @staticmethod
     def _status_cell(job: Job) -> Text:
-        return Text(job.status, style=STATUS_STYLE[job.status])
+        return tag(job.status.upper(), STATUS_STYLE[job.status])
 
     @staticmethod
     def _export_cell(job: Job) -> Text:
@@ -210,7 +215,7 @@ class QueueScreen(Screen):
 
     def _add_row(self, job: Job) -> None:
         table = self.query_one("#jobs", DataTable)
-        table.add_row(str(job.id), job.src.name, job.model, self._status_cell(job), self._export_cell(job),
+        table.add_row(self._status_cell(job), str(job.id), job.src.name, job.model, self._export_cell(job),
                       fmt_elapsed(job.elapsed) if job.started else "", key=str(job.id))
         if self.selected is None:
             self.selected = job.id
@@ -230,6 +235,8 @@ class QueueScreen(Screen):
         self._update_controls()
 
     def job_log(self, job: Job, line: str) -> None:
+        if job is self.queue.current:
+            self._show_wave()
         if job.id == self.selected:
             try:
                 self.query_one("#log", RichLog).write(line)
@@ -244,11 +251,21 @@ class QueueScreen(Screen):
             except NoMatches:
                 pass
 
+    def _show_wave(self) -> None:
+        job = self.queue.current
+        self.query_one(Wave).show(job, self.app.waves.get(job.id, []) if job else [])
+
+    def on_screen_resume(self) -> None:
+        self._update_controls()
+
     def _update_controls(self) -> None:
         jobs = self.queue.jobs
         counts = {s: sum(j.status == s for j in jobs) for s in (RUNNING, QUEUED, DONE, FAILED)}
         parts = [f"{n} {s}" for s, n in counts.items() if n]
         self.sub_title = "queue: " + ", ".join(parts) if parts else "transcription queue"
+        left = counts[RUNNING] + counts[QUEUED]
+        self.query_one(Plate).show(f"QUEUE {left:02d} LEFT" if left else "QUEUE")
+        self._show_wave()
         job = self._selected_job()
         self.query_one("#cancel", Button).disabled = self.queue.current is None
         self.query_one("#view", Button).disabled = not (job and job.status == DONE and job.result)

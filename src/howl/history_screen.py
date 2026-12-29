@@ -11,9 +11,11 @@ from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.screen import Screen
-from textual.widgets import DataTable, Header, Input, Static
+from textual.widgets import DataTable, Input, Static
 
+from .draw import HOT, VOICE
 from .footer import WrapFooter
+from .look import Plate
 from . import history
 from .browser import BrowserScreen
 from .export_screen import ExportScreen
@@ -52,7 +54,7 @@ class HistoryScreen(Screen):
         Binding("slash", "filter", "Filter"),
     ]
     CSS = """
-    #filter { margin: 0 1; }
+    #filter { margin: 0 1 1 1; }
     #entries { height: 1fr; margin: 0 1; }
     #hint { height: auto; padding: 0 2; color: $text-muted; }
     """
@@ -63,9 +65,9 @@ class HistoryScreen(Screen):
         self._summaries: dict[str, Summary] = {}
 
     def compose(self) -> ComposeResult:
-        yield Header()
+        yield Plate("PAST")
         yield Input(placeholder="filter: type part of a name, folder or note (press / to jump here)", id="filter")
-        yield DataTable(id="entries", cursor_type="row", zebra_stripes=True)
+        yield DataTable(id="entries", cursor_foreground_priority="renderable", cursor_type="row", zebra_stripes=True)
         yield Static("", id="hint")
         yield WrapFooter()
 
@@ -108,9 +110,9 @@ class HistoryScreen(Screen):
             s = self._summaries.get(e.path, Summary())
             name = Text(e.source or Path(e.path).stem)
             if not e.exists:
-                name.append("  (missing)", style="bold red")
+                name.append("  (missing)", style=f"bold {HOT}")
             notes = Text("" if not e.exports else (Path(e.exports[0]).name if len(e.exports) == 1 else f"{len(e.exports)} notes"),
-                         style="green")
+                         style=VOICE)
             table.add_row(e.when.replace("T", " ")[:16], name, f"{s.named}/{s.speakers} named" if s.readable else "-",
                           fmt_elapsed(s.seconds) if s.readable else "-",
                           notes, tilde(Path(e.path).parent), key=e.path)

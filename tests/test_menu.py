@@ -10,7 +10,8 @@ from textual.widgets import DataTable, Input, OptionList
 from howl import tui
 from howl.browser import BrowserScreen
 from howl.help_screen import HelpScreen
-from howl.logo import art_lines, art_width, render_logo, version
+from howl.draw import word_width
+from howl.logo import TAGLINE, WORD, Masthead, version
 from howl.menu_screen import BLURB_MAX, ITEMS, MenuScreen
 from howl.modals import ChoiceModal
 from howl.queue_screen import QueueScreen
@@ -48,13 +49,17 @@ def slow_command(monkeypatch, seconds=30):
 
 # ---- the logo -----------------------------------------------------------------------------------------------
 
-def test_logo_is_the_word_howl_in_block_letters_and_fits_a_small_terminal():
-    lines = art_lines()
-    assert len(lines) == 6 and art_width() <= 44
-    plain = render_logo().plain
-    assert all(line.strip() in plain for line in lines) and f"v{version()}" in plain
-    assert "remember them" in plain and "remember them" not in render_logo(compact=True).plain   # the tagline goes when space is tight
-    assert len(render_logo(compact=True).plain.splitlines()) < len(plain.splitlines())
+def test_the_title_is_howl_in_big_letters_and_shrinks_with_the_terminal():
+    async def go(size):
+        app = HowlApp()
+        async with app.run_test(size=size) as pilot:
+            await pilot.pause()
+            art = app.screen.query_one(Masthead)
+            return art.render().plain, art.region.height
+    (tall, big), (short, small) = asyncio.run(go((100, 36))), asyncio.run(go((80, 24)))
+    assert word_width(WORD) * 4 <= 70 and "█" in tall and "█" in short and small < big
+    assert all(line in tall for line in TAGLINE) and f"v{version()}" in tall and "READY" in tall
+    assert TAGLINE[0] not in short and f"v{version()}" in short            # the tagline goes when space is tight
 
 
 # ---- the menu --------------------------------------------------------------------------------------------------
@@ -227,7 +232,7 @@ def test_jobs_keep_running_in_the_background_and_the_queue_screen_shows_them_whe
             await pilot.press("q")                                                # back in: the finished job is already listed
             await pilot.pause()
             table = app.screen.query_one("#jobs", DataTable)
-            assert table.row_count == 1 and table.get_cell("1", "status").plain == "done"
+            assert table.row_count == 1 and table.get_cell("1", "status").plain.strip() == "DONE"
             assert len(app.listeners) == 2
     run(go())
 
