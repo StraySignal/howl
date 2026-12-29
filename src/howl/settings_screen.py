@@ -14,9 +14,11 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.screen import Screen
-from textual.widgets import Button, Header, RichLog, Select, Static
+from textual.widgets import Button, RichLog, Select, Static
 
+from .draw import HOT
 from .footer import WrapFooter
+from .look import Plate, caption
 from .config import COMPUTE_TYPES, DEVICES, ConfigError, effective, save_config
 from .hardware import GPU_DEVICES, detect, recommend
 from .uiutil import MODELS
@@ -38,9 +40,10 @@ class SettingsScreen(Screen):
     #body { padding: 0 2; }
     #machine { height: auto; margin-top: 1; }
     #settings, #buttons { height: auto; }
-    #settings > * { width: 1fr; }
+    #settings > * { width: 1fr; margin-right: 2; }
+    #settings { margin: 1 0; }
     #buttons Button { margin-right: 2; }
-    #checks { height: 1fr; border: round $primary; margin-top: 1; }
+    #checks { height: 1fr; margin-top: 1; }
     #saved { height: auto; color: $success; }
     """
 
@@ -50,7 +53,7 @@ class SettingsScreen(Screen):
         self._running: asyncio.Task | None = None
 
     def compose(self) -> ComposeResult:
-        yield Header()
+        yield Plate("SETTINGS")
         with Vertical(id="body"):
             yield Static("", id="machine")
             try:
@@ -67,13 +70,13 @@ class SettingsScreen(Screen):
                 yield Button("Re-check", id="recheck")
                 yield Button("Check online", id="online")
             yield Static("", id="saved")
-            yield RichLog(id="checks", wrap=True, markup=False, highlight=False)
+            yield RichLog(id="checks", classes="boxed", wrap=True, markup=False, highlight=False)
         yield WrapFooter()
 
     def on_mount(self) -> None:
         self.sub_title = "settings & health check"
         for wid, title in (("model", "Default Whisper model"), ("device", "Run on"), ("compute", "Precision")):
-            self.query_one(f"#{wid}").border_title = title
+            caption(self.query_one(f"#{wid}"), title)
         self.query_one("#checks").border_title = "Health check (howl doctor)"
         self.rec = recommend(detect())
         self.query_one("#machine", Static).update(Text(
@@ -102,7 +105,7 @@ class SettingsScreen(Screen):
         try:
             save_config(values)
         except (ConfigError, OSError) as e:
-            self.query_one("#saved", Static).update(Text(f"Couldn't save: {e}", style="bold red"))
+            self.query_one("#saved", Static).update(Text(f"Couldn't save: {e}", style=f"bold {HOT}"))
             return
         self.query_one("#saved", Static).update(f"Saved: {values['model']}, {values['device']}, {values['compute_type']}. New transcriptions use these.")
 

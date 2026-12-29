@@ -8,9 +8,10 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, VerticalScroll
 from textual.screen import Screen
-from textual.widgets import Button, Checkbox, Header, Input, Label, Select
+from textual.widgets import Button, Checkbox, Input, Label, Select
 
 from .footer import WrapFooter
+from .look import Plate, caption
 from .browser import BrowserScreen
 from .export import default_title
 from .jobqueue import MEDIA_EXTENSIONS
@@ -27,10 +28,11 @@ class TranscribeScreen(Screen):
     #form { padding: 0 1; }
     #r1, #r2, #r3, #r4, #r5, #buttons { height: auto; }
     #r1 > Input, #r2 > Input { width: 1fr; }
-    #r1 > Button, #r2 > Button { width: 5; min-width: 5; margin-right: 1; }
+    #r1 > Button, #r2 > Button { width: 5; min-width: 5; margin: 1 2 0 1; }
+    .row { margin-bottom: 1; }
     #r3 > Checkbox { width: auto; margin-right: 2; }
-    #r4 > *, #r5 > * { width: 1fr; }
-    #error { color: $error; height: auto; padding: 0 2; }
+    #r4 > *, #r5 > * { width: 1fr; margin-right: 2; }
+    #error { color: $warning; height: auto; padding: 0 2; }
     #buttons { margin: 0 1; }
     #buttons Button { margin-right: 2; }
     """
@@ -42,23 +44,23 @@ class TranscribeScreen(Screen):
         self._title_edited = False
 
     def compose(self) -> ComposeResult:
-        yield Header()
+        yield Plate("TRANSCRIBE")
         with VerticalScroll(id="form"):
-            with Horizontal(id="r1"):
+            with Horizontal(id="r1", classes="row"):
                 yield Input(value=self._prefill, placeholder="~/recordings/meeting.mp4", id="recording", suggester=PathSuggester())
                 yield Button("…", id="browse-rec", tooltip="Browse for the recording")
-            with Horizontal(id="r2"):
+            with Horizontal(id="r2", classes="row"):
                 yield Input(placeholder="blank = next to the recording", id="outdir", suggester=PathSuggester(dirs_only=True))
                 yield Button("…", id="browse-out", tooltip="Browse for a folder")
-            with Horizontal(id="r3"):
+            with Horizontal(id="r3", classes="row"):
                 yield Checkbox("Markdown (.md)", value=True, id="fmt-md")
                 yield Checkbox("Subtitles (.srt)", value=True, id="fmt-srt")
                 yield Checkbox("Plain text (.txt)", value=False, id="fmt-txt")
-            with Horizontal(id="r4"):
+            with Horizontal(id="r4", classes="row"):
                 names = self.app.profile_names()
                 yield Select([("(don't export)", NO_PROFILE)] + [(n, n) for n in names], value=NO_PROFILE, allow_blank=False, id="profile")
                 yield Input(placeholder="meeting name", id="title", disabled=True)
-            with Horizontal(id="r5"):
+            with Horizontal(id="r5", classes="row"):
                 model = default_model()
                 yield Select([(m, m) for m in dict.fromkeys([*MODELS, model])], value=model, allow_blank=False, id="model")
                 yield Input(placeholder="auto-detect", id="language")
@@ -75,7 +77,7 @@ class TranscribeScreen(Screen):
         for wid, title in (("recording", "Recording"), ("outdir", "Save the transcript files in"),
                            ("profile", "Also export into your notes with"), ("title", "Meeting name"), ("model", "Whisper model"),
                            ("language", "Language"), ("minspk", "Min speakers"), ("maxspk", "Max speakers")):
-            self.query_one(f"#{wid}").border_title = title
+            caption(self.query_one(f"#{wid}"), title)
         if not self.app.profile_names():
             self.query_one("#profile").tooltip = "No export profiles yet: create one from the main menu"
         self._derive_title()

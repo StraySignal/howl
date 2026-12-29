@@ -20,9 +20,11 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal
 from textual.screen import Screen
-from textual.widgets import Button, DataTable, Header, Static
+from textual.widgets import Button, DataTable, Static
 
+from .draw import AMBER
 from .footer import WrapFooter
+from .look import Plate
 from .browser import BrowserScreen
 from .export import default_title
 from .modals import ChoiceModal, InputModal
@@ -79,7 +81,7 @@ class BatchScreen(Screen):
     # ---- layout --------------------------------------------------------------------
 
     def compose(self) -> ComposeResult:
-        yield Header()
+        yield Plate("BATCH")
         yield Static(Text("o/p/t: this file's output, profile, meeting name   O/P: set for all   d: same as the file above   "
                           "D: fill down   r: reset   x: remove   Ctrl+S: add to queue"), id="help")
         yield DataTable(id="rows", cursor_type="row", zebra_stripes=True)
@@ -113,7 +115,7 @@ class BatchScreen(Screen):
         text = f"{len(self.items)} recording{'s' if len(self.items) != 1 else ''}"
         if with_profile:
             text += f"; {with_profile} will be exported to notes automatically when transcribed"
-        self.query_one("#status", Static).update(Text(self.message or text, style="bold red" if self.message else ""))
+        self.query_one("#status", Static).update(Text(self.message or text, style=f"bold {AMBER}" if self.message else ""))
         self.query_one("#add", Button).disabled = not self.items
 
     def current(self) -> tuple[int, BatchItem] | None:

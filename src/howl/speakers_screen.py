@@ -7,9 +7,10 @@ from pathlib import Path
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.screen import Screen
-from textual.widgets import DataTable, Header, Static
+from textual.widgets import DataTable, Static
 
 from .footer import WrapFooter
+from .look import Plate
 from .browser import BrowserScreen
 from .library import SpeakerLibrary
 from .modals import ChoiceModal, InputModal
@@ -32,7 +33,7 @@ class SpeakersScreen(Screen):
     """
 
     def compose(self) -> ComposeResult:
-        yield Header()
+        yield Plate("SPEAKERS")
         yield DataTable(id="people", cursor_type="row", zebra_stripes=True)
         yield Static("", id="hint")
         yield WrapFooter()

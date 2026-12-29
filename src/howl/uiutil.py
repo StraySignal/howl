@@ -6,11 +6,12 @@ from pathlib import Path
 
 from textual.suggester import Suggester
 
+from .draw import ASH, BONE, HOT, VOICE
 from .jobqueue import CANCELLED, DEFAULT_FORMATS, DONE, FAILED, QUEUED, RUNNING
 
 MODELS = ["tiny", "base", "small", "medium", "distil-large-v3", "large-v3-turbo", "large-v3", "parakeet-tdt-0.6b-v3"]
-STATUS_STYLE = {QUEUED: "", RUNNING: "bold yellow", DONE: "green", FAILED: "bold red", CANCELLED: "dim"}
-EXPORT_STYLE = {"": "dim", "running": "bold yellow", "done": "green", "failed": "bold red"}
+STATUS_STYLE = {QUEUED: None, RUNNING: VOICE, DONE: BONE, FAILED: HOT, CANCELLED: None}      # the block behind the word
+EXPORT_STYLE = {"": ASH, "running": f"bold {VOICE}", "done": BONE, "failed": f"bold {HOT}"}
 
 
 def default_model() -> str:
@@ -42,6 +43,12 @@ def build_command(src: Path, out_dir: Path | None, model: str, language: str | N
 def fmt_elapsed(seconds: float) -> str:
     m, s = divmod(int(seconds), 60)
     return f"{m}:{s:02d}"
+
+
+def fmt_clock(seconds: float) -> str:
+    """A position in a recording: 06:52, or 1:02:33 for a long one."""
+    m, s = divmod(int(seconds), 60)
+    return f"{m // 60}:{m % 60:02d}:{s:02d}" if m >= 60 else f"{m:02d}:{s:02d}"
 
 
 class PathSuggester(Suggester):
