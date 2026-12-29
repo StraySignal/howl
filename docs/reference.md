@@ -20,6 +20,7 @@ Run `howl COMMAND --help` for the full option list.
 | `howl profile [list\|show NAME\|init]` | Export profiles |
 | `howl config [show\|set KEY VALUE]` | Default model / device / precision |
 | `howl doctor` | Check the machine and the installation |
+| `howl update` | Get the newest version of Howl |
 | `howl setup` | Guided setup for a new computer |
 
 ### `howl transcribe`
@@ -49,6 +50,7 @@ Run `howl COMMAND --help` for the full option list.
 - `howl tui`: `--media PATH` (the original recording, for playback).
 - `howl setup`: `-y/--yes`, `--skip-downloads`, `--skip-selftest`.
 - `howl doctor`: `--offline`.
+- `howl update`: `--check` (only look), `-y/--yes`.
 
 `howl doctor` exits with a non-zero status if a check fails, so it can be used in scripts.
 

@@ -111,8 +111,19 @@ Importing is safe to repeat; it never creates duplicates. The file contains **vo
 
 ## Updating
 
-- Installed from a folder with `--editable` (the default in these instructions): `git pull` in that folder is enough. If dependencies changed, rerun `uv tool install --force --editable "<folder>[cpu]"` (use the build `howl doctor` recommends).
-- Installed from git: rerun the installer.
+```bash
+howl update            # get the newest version
+howl update --check    # only say whether there is one
+```
+
+Let running transcriptions finish and close Howl first. It keeps the PyTorch build you chose, your settings and your data.
+
+- **Installed from git**: it installs the newest commit.
+- **Installed from a source folder**: it pulls that folder first, then installs. It stops without changing anything if the folder has uncommitted changes or commits of its own.
+- **On Windows** a running program can't be replaced, so it ends by telling you the one command to run yourself: `uv tool upgrade howl`.
+- **An older Howl without `howl update`**: run `uv tool upgrade howl` once (after a `git pull` in the folder, if you installed from one).
+
+**Settings & health check** also says when there's a newer version, if you choose **Check online**.
 
 `howl doctor` prints the exact reinstall command for how your copy was installed.
 

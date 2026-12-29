@@ -233,6 +233,12 @@ def cmd_doctor(args) -> int:
     return doctor_main(offline=args.offline)
 
 
+def cmd_update(args) -> int:
+    from .update import main as update_main
+
+    return update_main(check=args.check, yes=args.yes)
+
+
 def cmd_config(args) -> int:
     from .config import ConfigError, config_path, effective, load_config, save_config
 
@@ -377,6 +383,11 @@ def main(argv: list[str] | None = None) -> int:
     dr = sub.add_parser("doctor", help="check this machine and install; recommend a model and GPU use")
     dr.add_argument("--offline", action="store_true", help="skip the checks that need the network")
     dr.set_defaults(func=cmd_doctor)
+
+    up = sub.add_parser("update", help="get the newest version of Howl")
+    up.add_argument("--check", action="store_true", help="only say whether there is a newer version")
+    up.add_argument("-y", "--yes", action="store_true", help="don't ask first")
+    up.set_defaults(func=cmd_update)
 
     cf = sub.add_parser("config", help="show or set default model / device / compute type")
     cf.add_argument("action", nargs="?", default="show", choices=["show", "set"])
