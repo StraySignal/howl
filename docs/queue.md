@@ -102,11 +102,11 @@ If you have no profiles yet, the review screen tells you how to make one: open a
 
 | Status | Meaning |
 |---|---|
-| `queued` | Waiting its turn |
-| `running` (yellow) | In progress; the **Time** column counts up |
-| `done` (green) | Finished; the result files are written |
-| `failed` (red) | Something went wrong; select it and read the log |
-| `cancelled` | You stopped it |
+| `QUEUED` (grey) | Waiting its turn |
+| `RUNNING` (violet) | In progress; the **Time** column counts up |
+| `DONE` (white) | Finished; the result files are written |
+| `FAILED` (pink) | Something went wrong; select it and read the log |
+| `CANCELLED` (grey) | You stopped it |
 
 - **Select a job** (arrow keys) to see *its* log underneath. The title of the log box names the job.
 - **Cancel current** stops the running job. The queue carries on with the next one.

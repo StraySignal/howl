@@ -54,6 +54,8 @@ result.json ─Session (rename/merge/edit/join/tidy, undo)→ viewer TUI ─expo
 | `speakers_screen.py` | The speaker-library screen (rename/remove/export/import); library changes never touch existing transcripts |
 | `profiles_screen.py` | The export-profile list (edit/new/copy/delete); uses `load_profiles_lenient` so a broken profile stays listed and fixable |
 | `history.py`, `history_screen.py` | The remembered list of transcripts (recorded by the CLI and export code) and its screen |
+| `look.py`, `draw.py` | How every screen looks: the theme, the one shared stylesheet, the title plate, waveform and big number (`look.py`); colours, block letters and character drawing (`draw.py`). Pink means failed and nothing else; anything that moves shows something real. Rules that depend on `.short`/`.tiny` go in `look.CSS`: a screen's own CSS can't see classes on the app |
+| `progress.py`, `waveform.py` | How far a job has got, read from its log lines; how loud its recording is over time, from one lowest-priority ffmpeg pass. **No UI code** |
 | `menu_screen.py`, `logo.py`, `queue_screen.py`, `transcribe_screen.py`, `progress_screen.py`, `help_screen.py`, `uiutil.py` | The main menu (items are the `ITEMS` list), title art, the queue screen, help, shared helpers |
 | `viewer.py`, `export_screen.py`, `profile_editor.py`, `modals.py`, `browser.py`, `batch.py` | Textual UI (`browser.py` = the three-column file browser, `batch.py` = the per-file output/profile review screen) |
 | `player.py`, `audio.py` | ffplay clip playback, ffmpeg decode |

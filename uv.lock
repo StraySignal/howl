@@ -686,7 +686,7 @@ requires-dist = [
     { name = "parakeet-mlx", marker = "platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'apple'", specifier = ">=0.5" },
     { name = "pyannote-audio", specifier = ">=3.3,<4" },
     { name = "soundfile" },
-    { name = "textual", specifier = ">=0.80" },
+    { name = "textual", specifier = ">=8.2" },
     { name = "tomlkit", specifier = ">=0.15.1" },
     { name = "torch", marker = "extra == 'cpu'", specifier = ">=2.2,<2.6", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "howl", extra = "cpu" } },
     { name = "torch", marker = "extra == 'cu124'", specifier = ">=2.2,<2.6", index = "https://download.pytorch.org/whl/cu124", conflict = { package = "howl", extra = "cu124" } },
