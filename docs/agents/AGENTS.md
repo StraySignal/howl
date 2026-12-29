@@ -48,6 +48,7 @@ result.json ─Session (rename/merge/edit/join/tidy, undo)→ viewer TUI ─expo
 | `library.py` | speaker library; every sample carries a `src` provenance tag; export/import |
 | `export.py`, `notes.py`, `profiles.py` | `plan_export` (reads, never writes) → `execute`; heading placement; TOML profiles (tomlkit) |
 | `hardware.py`, `doctor.py`, `config.py`, `setup_wizard.py` | detect hardware, recommend model/device, check the install, guided setup |
+| `update.py` | `howl update`: compare the installed commit with its source (`git ls-remote`, changes nothing), fast-forward a source folder, then `uv tool upgrade howl`. Files are replaced while it runs, so nothing may be imported after `upgrade()` starts |
 | `jobqueue.py` | sequential subprocess queue, **no UI code** |
 | `tui.py` | `HowlApp`: the menu is the root screen; owns the transcription queue and fans its updates out to listening screens |
 | `settings_screen.py` | Settings (model/device/precision) + the health check, which runs `howl doctor` as a subprocess so the TUI never imports PyTorch; Guided setup is `MenuScreen.go_setup` (suspends the UI, runs the plain-terminal wizard) |

@@ -142,6 +142,20 @@ def check_config(rec: Recommendation) -> list[Check]:
     return out
 
 
+def check_version() -> list[Check]:
+    """Is there a newer Howl where this one came from? Only looks; `howl update` does the updating."""
+    from .update import UpdateError, is_uv_tool, status
+    if not is_uv_tool():                    # a development checkout
+        return []
+    try:
+        st = status()
+    except UpdateError as e:
+        return [Check("Howl version", INFO, f"couldn't check for a newer one: {e}")]
+    if st.current:
+        return [Check("Howl version", OK, f"up to date ({st.have[:7]})")]
+    return [Check("Howl version", WARN, f"a newer one is available ({st.newest[:7]}, this is {st.have[:7]})", "howl update")]
+
+
 def check_huggingface(api=None, cached=None) -> list[Check]:
     """Login, access to the gated pyannote models, and whether the models are already downloaded.
 
@@ -192,7 +206,7 @@ def run_checks(hw: Hardware | None = None, offline: bool = False) -> tuple[Hardw
     rec = recommend(hw)
     checks = check_ffmpeg(hw.os) + check_torch(rec) + check_mlx(rec) + check_config(rec)
     if not offline:
-        checks += check_huggingface()
+        checks += check_version() + check_huggingface()
     try:
         cfg_model = effective()["model"]
         checks.append(check_whisper_cached(rec.model if cfg_model == "small" else cfg_model, device=rec.device))
