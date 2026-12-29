@@ -90,6 +90,8 @@ WrapFooter {{ background: {SMOKE}; }}
 FooterKey .footer-key--description {{ padding: 0 1; }}
 MenuScreen WrapFooter {{ background: {INK}; }}
 
+ProgressScreen.-failed #readout {{ height: 5; }}
+
 /* short terminals (these are here because a screen's own CSS cannot see the classes on the app) */
 .short QueueScreen #wave {{ height: 2; margin: 0 2; }}
 .short QueueScreen #row1 {{ margin-bottom: 0; }}

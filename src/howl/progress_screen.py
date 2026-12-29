@@ -83,6 +83,10 @@ class ProgressScreen(Screen):
             if self.is_current:
                 self.draw()
 
+    def job_wave(self, job: Job) -> None:
+        if job is self.job and self.is_current:
+            self.draw()
+
     def state_text(self) -> str:
         j, q = self.job, self.app.queue
         if j not in q.jobs and j.status == QUEUED:
@@ -152,6 +156,7 @@ class ProgressScreen(Screen):
         self.query_one(Wave).show(j, self.app.waves.get(j.id, []))
         self.query_one(Readout).show(big, ink, facts, arrive=j.status != self._was and j.status in (DONE, FAILED))
         self._was = j.status
+        self.set_class(j.status == FAILED, "-failed")       # leaves more room for the log, which says why
 
     def refresh_state(self) -> None:
         try:

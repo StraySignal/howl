@@ -45,12 +45,36 @@ def test_the_speaker_steps_in_order():
 
 
 def test_falling_back_to_the_cpu_starts_again():
-    p = fed(*HEARD, "GPU transcription failed (out of memory); trying the CPU")
+    p = fed(*HEARD, "GPU transcription failed (RuntimeError: CUDA out of memory); retrying on the CPU")
     assert (p.step, p.heard, p.fraction) == (LOAD, 0, 0.0)
-    p = fed(*HEARD, "loading diarization pipeline x", "  diarizing: fingerprinting voices 60%", "GPU diarization failed (x); trying the CPU")
+    p = fed(*HEARD, "loading diarization pipeline x", "  diarizing: fingerprinting voices 60%", "GPU diarization failed (RuntimeError: x); retrying on the CPU")
     assert (p.step, p.percent) == (SPEECH, None)
 
 
 def test_other_lines_change_nothing():
     p = fed(*HEARD, "Could not load something", "", "wrote /x/a.json (+md)")
     assert (p.step, p.heard) == (HEAR, 412)
+
+
+def test_the_speech_only_route_reports_in_big_chunks():
+    p = fed("loading 'parakeet' on the Apple GPU (MLX)", "found 14.2 min of speech in 18.1 min of audio (4 chunk(s))")
+    assert p.step == HEAR and p.fraction == 0
+    p.feed("  transcribed to 300s / 1084s (chunk 1 of 4)")
+    assert (p.step, p.heard, p.length) == (HEAR, 300, 1084)
+
+
+def test_the_lines_the_speaker_steps_really_print_are_understood():
+    """Fed from the pipeline's own hook, so a reworded message can't leave the picture on the wrong step unnoticed."""
+    from howl import pipeline
+    p = fed(*HEARD, "loading diarization pipeline x", "diarizing (this is the slow part on CPU)")
+    hook = next(v for v in vars(pipeline).values() if isinstance(v, type) and hasattr(v, "LABELS"))(p.feed)
+    hook("segmentation", None, total=10, completed=5)
+    assert (p.step, p.percent) == (SPEECH, 50)
+    hook("segmentation", None, total=10, completed=10)
+    hook("speaker_counting", object())
+    assert p.step == VOICES
+    hook("embeddings", None, total=10, completed=7)
+    assert (p.step, p.percent) == (VOICES, 70)
+    hook("embeddings", None, total=10, completed=10)
+    hook("discrete_diarization", object())
+    assert p.step == TURNS

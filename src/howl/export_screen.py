@@ -182,7 +182,7 @@ class ExportScreen(Screen):
         if self.notice:
             out.append(f"{self.notice}\n\n", style=f"bold {HOT}")
         if self.plan is None:
-            out.append(self.error, style=f"bold {HOT}")
+            out.append(self.error, style=f"bold {AMBER}")
             return out
         p = self.plan
         verb = {"create": "Create", "inject": "Add the transcript to", "replace": "Replace the earlier transcript in"}[p.action]

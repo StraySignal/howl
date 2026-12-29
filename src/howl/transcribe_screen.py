@@ -32,7 +32,7 @@ class TranscribeScreen(Screen):
     .row { margin-bottom: 1; }
     #r3 > Checkbox { width: auto; margin-right: 2; }
     #r4 > *, #r5 > * { width: 1fr; margin-right: 2; }
-    #error { color: $error; height: auto; padding: 0 2; }
+    #error { color: $warning; height: auto; padding: 0 2; }
     #buttons { margin: 0 1; }
     #buttons Button { margin-right: 2; }
     """

@@ -22,7 +22,7 @@ from textual.screen import ModalScreen
 from textual.widgets import OptionList, Static
 from textual.widgets.option_list import Option
 
-from .draw import HOT, VOICE
+from .draw import AMBER, VOICE
 from .footer import WrapFooter
 
 
@@ -152,7 +152,7 @@ class BrowserScreen(ModalScreen):
     def _fill(self, widget: OptionList, entries: list[Entry] | None, *, marks: bool = False, highlight: Path | None = None) -> None:
         widget.clear_options()
         if entries is None:
-            widget.add_option(Option(Text("  (can't read this folder)", style=HOT), disabled=True))
+            widget.add_option(Option(Text("  (can't read this folder)", style=AMBER), disabled=True))
             return
         if not entries:
             widget.add_option(Option(Text("  (empty)", style="dim"), disabled=True))

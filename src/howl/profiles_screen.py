@@ -8,7 +8,7 @@ from textual.binding import Binding
 from textual.screen import Screen
 from textual.widgets import DataTable, Static
 
-from .draw import HOT
+from .draw import AMBER, HOT
 from .footer import WrapFooter
 from .look import Plate
 from .modals import ChoiceModal
@@ -67,7 +67,7 @@ class ProfilesScreen(Screen):
             table.add_row(name, tilde(p.root), p.note_path, p.mode, p.template or "-",
                           f"{p.audio_format} {p.audio_bitrate}" if p.audio else "off", key=name)
         for name, problem in bad.items():     # a broken profile stays listed, so it can be opened and fixed or deleted
-            table.add_row(Text(name, style=f"bold {HOT}"), Text("(invalid)", style=HOT), Text(problem[:70], style=HOT),
+            table.add_row(Text(name, style=f"bold {AMBER}"), Text("(invalid)", style=AMBER), Text(problem[:70], style=AMBER),
                           "", "", "", key=name)
         if keep and keep in table.rows:
             table.move_cursor(row=table.get_row_index(keep))

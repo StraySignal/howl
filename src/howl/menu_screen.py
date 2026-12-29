@@ -126,6 +126,10 @@ class MenuScreen(Screen):
         self.rebuild()
         self.show_job()
 
+    def job_wave(self, job) -> None:
+        if self.is_current:
+            self.show_job()
+
     def job_log(self, job, line) -> None:
         if self.is_current:
             self.show_job()

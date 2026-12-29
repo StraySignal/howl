@@ -13,7 +13,7 @@ from textual.binding import Binding
 from textual.screen import Screen
 from textual.widgets import DataTable, Input, Static
 
-from .draw import HOT, VOICE
+from .draw import AMBER, VOICE
 from .footer import WrapFooter
 from .look import Plate
 from . import history
@@ -110,7 +110,7 @@ class HistoryScreen(Screen):
             s = self._summaries.get(e.path, Summary())
             name = Text(e.source or Path(e.path).stem)
             if not e.exists:
-                name.append("  (missing)", style=f"bold {HOT}")
+                name.append("  (missing)", style=f"bold {AMBER}")
             notes = Text("" if not e.exports else (Path(e.exports[0]).name if len(e.exports) == 1 else f"{len(e.exports)} notes"),
                          style=VOICE)
             table.add_row(e.when.replace("T", " ")[:16], name, f"{s.named}/{s.speakers} named" if s.readable else "-",

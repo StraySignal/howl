@@ -16,7 +16,7 @@ from textual.containers import Grid, Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
 from textual.widgets import Button, Checkbox, Input, Label, Select, Static
 
-from .draw import AMBER, HOT, VOICE
+from .draw import AMBER, VOICE
 from .footer import WrapFooter
 from .look import Plate
 from .export import ExportError, note_path_for
@@ -167,7 +167,7 @@ class ProfileEditor(Screen):
                 status.append(f"\n! folder {profile.root} doesn't exist yet", style=AMBER)
         except (ProfileError, ExportError, KeyError, ValueError) as e:
             self.error = str(e)
-            status = Text(self.error, style=f"bold {HOT}")
+            status = Text(self.error, style=f"bold {AMBER}")
         self.query_one("#status", Static).update(status)
         self.query_one("#save", Button).disabled = bool(self.error)
 

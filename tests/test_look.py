@@ -193,3 +193,32 @@ def test_a_running_job_gets_the_picture_of_its_own_recording(tmp_path, monkeypat
             app.queue.stop()
             assert len(heights) == 30 and heights[2] < 0.1 and heights[-3] > 0.8
     asyncio.run(go())
+
+
+def test_a_picture_that_arrives_late_does_not_bring_back_a_removed_job(tmp_path, monkeypatch):
+    async def go():
+        app = HowlApp()
+        hold = asyncio.Event()
+
+        async def read(src):
+            await hold.wait()
+            return [1, 2, 3]
+        monkeypatch.setattr(app._reader, "read", read)
+        monkeypatch.setattr(tui, "build_command", lambda *a, **k: [sys.executable, "-c", "raise SystemExit(1)"])
+        async with app.run_test(size=(100, 30)) as pilot:
+            app.push_screen(tui.QueueScreen())
+            await pilot.pause()
+            job = app.queue.add(tmp_path / "a.wav", tmp_path, "small", None)
+            app.queue.start()
+            for _ in range(100):
+                await pilot.pause(0.05)
+                if job.status == FAILED:
+                    break
+            assert job.status == FAILED
+            app.queue.remove(job.id)
+            table = app.screen.query_one("#jobs")
+            table.clear()
+            hold.set()
+            await pilot.pause(0.2)
+            assert app.waves[job.id] == [1, 2, 3] and table.row_count == 0
+    asyncio.run(go())

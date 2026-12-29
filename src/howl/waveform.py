@@ -1,7 +1,7 @@
 """The loudness of a recording over time, for drawing it. No UI code.
 
-ffmpeg does the work in one pass of its own at the lowest priority, so it does not compete with the transcription: it
-rectifies the sound and averages it down to 20 readings a second. An hour of audio is about 8 s of processor time and 144 KB.
+ffmpeg does the work in one pass of its own at a low priority, so the transcription goes first: it
+mixes the channels together, rectifies the sound and averages it down to 20 readings a second. An hour of audio is about 10 s of one core and 144 KB.
 Nothing is written to disk, and a recording that can't be read just has no picture.
 """
 from __future__ import annotations
@@ -19,8 +19,8 @@ RATE = 20       # readings a second
 
 def command(src: Path) -> list[str]:
     cmd = ["ffmpeg", "-nostdin", "-v", "quiet", "-threads", "1", "-i", str(src), "-vn", "-ac", "1",
-           "-af", f"aresample=8000,aeval=abs(val(0)),aresample={RATE}", "-c:a", "pcm_s16le", "-f", "s16le", "-"]
-    return ["nice", "-n", "19", *cmd] if os.name == "posix" and shutil.which("nice") else cmd
+           "-af", f"aformat=channel_layouts=mono,aresample=8000,aeval=abs(val(0)),aresample={RATE}", "-c:a", "pcm_s16le", "-f", "s16le", "-"]
+    return ["nice", "-n", "10", *cmd] if os.name == "posix" and shutil.which("nice") else cmd
 
 
 def decode(raw: bytes) -> list[int]:
@@ -45,23 +45,22 @@ def buckets(levels: list[int], n: int) -> list[float]:
 
 
 class Reader:
-    """Reads one recording at a time, and can be stopped."""
+    """Reads one recording at a time, and can be stopped. The waiting is done in a thread, so quitting halfway is clean."""
 
     def __init__(self) -> None:
-        self._proc: asyncio.subprocess.Process | None = None
+        self._proc: subprocess.Popen | None = None
 
     async def read(self, src: Path) -> list[int]:
-        flags = {"creationflags": subprocess.IDLE_PRIORITY_CLASS} if sys.platform == "win32" else {}
+        flags = {"creationflags": subprocess.BELOW_NORMAL_PRIORITY_CLASS} if sys.platform == "win32" else {}
         try:
-            proc = self._proc = await asyncio.create_subprocess_exec(
-                *command(src), stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.DEVNULL, **flags)
+            proc = self._proc = subprocess.Popen(command(src), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                                 stderr=subprocess.DEVNULL, **flags)
         except OSError:                                          # no ffmpeg
             return []
         try:
-            out, _ = await proc.communicate()
+            out, _ = await asyncio.to_thread(proc.communicate)
         finally:
-            if proc.returncode is None:
+            if proc.returncode is None:                          # cancelled: another recording started, or Howl is closing
                 proc.kill()
         return decode(out) if proc.returncode == 0 else []
 

@@ -37,7 +37,7 @@ class QueueScreen(Screen):
     #row2 > * { width: 1fr; }
     #row2 > * { margin-right: 2; }
     #row2 > Button { width: auto; min-width: 20; margin-top: 1; }
-    #error { color: $error; height: auto; padding: 0 2; }
+    #error { color: $warning; height: auto; padding: 0 2; }
     #jobs { height: 7; margin: 1 1 0 1; }
     #log { height: 1fr; margin: 0 1; }
     #buttons { margin: 0 1; }
@@ -242,6 +242,10 @@ class QueueScreen(Screen):
                 self.query_one("#log", RichLog).write(line)
             except NoMatches:
                 pass
+
+    def job_wave(self, job: Job) -> None:
+        if job is self.queue.current and self.is_mounted:
+            self._show_wave()
 
     def _tick(self) -> None:
         job = self.queue.current

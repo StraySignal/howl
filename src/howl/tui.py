@@ -115,8 +115,8 @@ class HowlApp(App):
         """Fetch the shape of the recording that just started, for the screens to draw."""
         async def work() -> None:
             self.waves[job.id] = await self._reader.read(job.src)
-            if self.waves[job.id]:
-                self._job_changed(job)
+            for screen in list(self.listeners) if self.waves[job.id] else []:
+                screen.job_wave(job)        # only the picture: the job itself may have finished, or been removed, by now
 
         self.waves[job.id] = []
         self.run_worker(work(), group="wave", exclusive=True, exit_on_error=False)
