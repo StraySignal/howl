@@ -132,6 +132,7 @@ def upgrade() -> None:
     uv = shutil.which("uv") or shutil.which("uv", path=str(Path.home() / ".local" / "bin"))
     if not uv:
         raise UpdateError("uv isn't on the PATH; open a new terminal and run: " + " ".join(UPGRADE))
+    sys.stdout.flush()              # so what was said so far comes before what uv says
     if subprocess.run([uv, *UPGRADE[1:]]).returncode:
         raise UpdateError("the install didn't finish (see above). Howl may need it repeated: " + " ".join(UPGRADE))
 
